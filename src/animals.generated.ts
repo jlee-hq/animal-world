@@ -1,0 +1,567 @@
+// generated — do not edit
+export const GENERATED_ANIMALS = {
+  "triceratops": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legFarBack",
+        "file": "mask-legFarBack.webp",
+        "bbox": [
+          153,
+          346,
+          75,
+          80
+        ],
+        "pivot": {
+          "x": 197.25,
+          "y": 358
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legFarFront",
+        "file": "mask-legFarFront.webp",
+        "bbox": [
+          489,
+          346,
+          89,
+          81
+        ],
+        "pivot": {
+          "x": 517.5,
+          "y": 358
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearBack",
+        "file": "mask-legNearBack.webp",
+        "bbox": [
+          228,
+          346,
+          78,
+          88
+        ],
+        "pivot": {
+          "x": 263.25,
+          "y": 358
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearFront",
+        "file": "mask-legNearFront.webp",
+        "bbox": [
+          407,
+          346,
+          80,
+          89
+        ],
+        "pivot": {
+          "x": 438.5,
+          "y": 358
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          9,
+          80,
+          750,
+          347
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "mask-legFarBack.webp",
+      "mask-legFarFront.webp",
+      "mask-legNearBack.webp",
+      "mask-legNearFront.webp",
+      "mask-body.webp"
+    ]
+  },
+  "stegosaurus": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legFarBack",
+        "file": "mask-legFarBack.webp",
+        "bbox": [
+          173,
+          358,
+          74,
+          78
+        ],
+        "pivot": {
+          "x": 211.75,
+          "y": 370
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearBack",
+        "file": "mask-legNearBack.webp",
+        "bbox": [
+          260,
+          358,
+          82,
+          84
+        ],
+        "pivot": {
+          "x": 294.75,
+          "y": 370
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearFront",
+        "file": "mask-legNearFront.webp",
+        "bbox": [
+          427,
+          358,
+          78,
+          84
+        ],
+        "pivot": {
+          "x": 460.5,
+          "y": 370
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legFarFront",
+        "file": "mask-legFarFront.webp",
+        "bbox": [
+          508,
+          358,
+          81,
+          77
+        ],
+        "pivot": {
+          "x": 534.25,
+          "y": 370
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          16,
+          61,
+          742,
+          372
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "mask-legFarBack.webp",
+      "mask-legNearBack.webp",
+      "mask-legNearFront.webp",
+      "mask-legFarFront.webp",
+      "mask-body.webp"
+    ]
+  },
+  "brachiosaurus": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legFarBack",
+        "file": "mask-legFarBack.webp",
+        "bbox": [
+          181,
+          408,
+          75,
+          92
+        ],
+        "pivot": {
+          "x": 227,
+          "y": 420
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearBack",
+        "file": "mask-legNearBack.webp",
+        "bbox": [
+          257,
+          408,
+          75,
+          99
+        ],
+        "pivot": {
+          "x": 293.25,
+          "y": 420
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "legNearFront",
+        "file": "mask-legNearFront.webp",
+        "bbox": [
+          439,
+          408,
+          63,
+          97
+        ],
+        "pivot": {
+          "x": 469,
+          "y": 420
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legFarFront",
+        "file": "mask-legFarFront.webp",
+        "bbox": [
+          510,
+          408,
+          62,
+          90
+        ],
+        "pivot": {
+          "x": 530,
+          "y": 420
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          26,
+          5,
+          713,
+          493
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "mask-legFarBack.webp",
+      "mask-legNearBack.webp",
+      "mask-legNearFront.webp",
+      "mask-legFarFront.webp",
+      "mask-body.webp"
+    ]
+  },
+  "velociraptor": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legFar",
+        "file": "mask-legFar.webp",
+        "bbox": [
+          242,
+          321,
+          146,
+          145
+        ],
+        "pivot": {
+          "x": 343.75,
+          "y": 335
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legNear",
+        "file": "mask-legNear.webp",
+        "bbox": [
+          412,
+          321,
+          127,
+          145
+        ],
+        "pivot": {
+          "x": 455.25,
+          "y": 335
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          14,
+          48,
+          735,
+          410
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "mask-legFar.webp",
+      "mask-legNear.webp",
+      "mask-body.webp"
+    ]
+  },
+  "trex": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legFar",
+        "file": "mask-legFar.webp",
+        "bbox": [
+          214,
+          331,
+          177,
+          139
+        ],
+        "pivot": {
+          "x": 326,
+          "y": 345
+        },
+        "motion": "leg",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "legNear",
+        "file": "mask-legNear.webp",
+        "bbox": [
+          426,
+          331,
+          142,
+          145
+        ],
+        "pivot": {
+          "x": 471.25,
+          "y": 345
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          11,
+          42,
+          746,
+          415
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "mask-legFar.webp",
+      "mask-legNear.webp",
+      "mask-body.webp"
+    ]
+  },
+  "pteranodon": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "fixed": "fixed.webp",
+    "shade": "shade.webp",
+    "light": "light.webp",
+    "thumb": "thumb.webp",
+    "teal": "teal.webp",
+    "parts": [
+      {
+        "id": "wingFar",
+        "file": "mask-wingFar.webp",
+        "bbox": [
+          54,
+          10,
+          407,
+          361
+        ],
+        "pivot": {
+          "x": 400,
+          "y": 250
+        },
+        "motion": "wing",
+        "phase": 0,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          171,
+          82,
+          514,
+          382
+        ],
+        "layer": "body"
+      },
+      {
+        "id": "wingNear",
+        "file": "mask-wingNear.webp",
+        "bbox": [
+          370,
+          262,
+          344,
+          240
+        ],
+        "pivot": {
+          "x": 442,
+          "y": 300
+        },
+        "motion": "wing",
+        "phase": 3.141592653589793,
+        "layer": "front"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "fixed.webp",
+      "shade.webp",
+      "light.webp",
+      "thumb.webp",
+      "teal.webp",
+      "mask-wingFar.webp",
+      "mask-body.webp",
+      "mask-wingNear.webp"
+    ]
+  }
+} as const
+
+export const GENERATED_ANIMAL_FILES = [
+  "animals/triceratops/original.webp",
+  "animals/triceratops/fixed.webp",
+  "animals/triceratops/shade.webp",
+  "animals/triceratops/light.webp",
+  "animals/triceratops/thumb.webp",
+  "animals/triceratops/mask-legFarBack.webp",
+  "animals/triceratops/mask-legFarFront.webp",
+  "animals/triceratops/mask-legNearBack.webp",
+  "animals/triceratops/mask-legNearFront.webp",
+  "animals/triceratops/mask-body.webp",
+  "animals/stegosaurus/original.webp",
+  "animals/stegosaurus/fixed.webp",
+  "animals/stegosaurus/shade.webp",
+  "animals/stegosaurus/light.webp",
+  "animals/stegosaurus/thumb.webp",
+  "animals/stegosaurus/mask-legFarBack.webp",
+  "animals/stegosaurus/mask-legNearBack.webp",
+  "animals/stegosaurus/mask-legNearFront.webp",
+  "animals/stegosaurus/mask-legFarFront.webp",
+  "animals/stegosaurus/mask-body.webp",
+  "animals/brachiosaurus/original.webp",
+  "animals/brachiosaurus/fixed.webp",
+  "animals/brachiosaurus/shade.webp",
+  "animals/brachiosaurus/light.webp",
+  "animals/brachiosaurus/thumb.webp",
+  "animals/brachiosaurus/mask-legFarBack.webp",
+  "animals/brachiosaurus/mask-legNearBack.webp",
+  "animals/brachiosaurus/mask-legNearFront.webp",
+  "animals/brachiosaurus/mask-legFarFront.webp",
+  "animals/brachiosaurus/mask-body.webp",
+  "animals/velociraptor/original.webp",
+  "animals/velociraptor/fixed.webp",
+  "animals/velociraptor/shade.webp",
+  "animals/velociraptor/light.webp",
+  "animals/velociraptor/thumb.webp",
+  "animals/velociraptor/mask-legFar.webp",
+  "animals/velociraptor/mask-legNear.webp",
+  "animals/velociraptor/mask-body.webp",
+  "animals/trex/original.webp",
+  "animals/trex/fixed.webp",
+  "animals/trex/shade.webp",
+  "animals/trex/light.webp",
+  "animals/trex/thumb.webp",
+  "animals/trex/mask-legFar.webp",
+  "animals/trex/mask-legNear.webp",
+  "animals/trex/mask-body.webp",
+  "animals/pteranodon/original.webp",
+  "animals/pteranodon/fixed.webp",
+  "animals/pteranodon/shade.webp",
+  "animals/pteranodon/light.webp",
+  "animals/pteranodon/thumb.webp",
+  "animals/pteranodon/teal.webp",
+  "animals/pteranodon/mask-wingFar.webp",
+  "animals/pteranodon/mask-body.webp",
+  "animals/pteranodon/mask-wingNear.webp"
+] as const

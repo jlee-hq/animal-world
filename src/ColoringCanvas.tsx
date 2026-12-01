@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { composeDerived, loadAnimal, splitAnimal, TRICERATOPS, type DerivedAnimal, type RasterAnimal, type RasterPartImage } from './animals'
+import { composeDerived, getAnimal, loadAnimal, splitAnimal, type DerivedAnimal, type RasterAnimal, type RasterPartImage } from './animals'
 
 type Point = { x: number; y: number }
 type Stroke = { color: string; points: Point[] }
@@ -23,16 +23,24 @@ function drawStrokes(context: CanvasRenderingContext2D, items: Stroke[]) {
 }
 
 // oxlint-disable-next-line react/only-export-components
-export async function createReleaseParts(items: Stroke[], species: RasterAnimal = TRICERATOPS): Promise<RasterPartImage[]> {
+export async function createReleaseParts(
+  items: Stroke[],
+  species: RasterAnimal = getAnimal('triceratops'),
+  loaded?: DerivedAnimal,
+): Promise<RasterPartImage[]> {
+  const derived = loaded ?? await loadAnimal(species)
   const paint = document.createElement('canvas')
-  paint.width = 1536
-  paint.height = 1024
+  paint.width = derived.width
+  paint.height = derived.height
   const paintContext = paint.getContext('2d')
   if (!paintContext) throw new Error('Canvas 2D context is unavailable')
-  paintContext.scale(1536 / WIDTH, 1024 / HEIGHT)
+  paintContext.scale(derived.width / WIDTH, derived.height / HEIGHT)
   drawStrokes(paintContext, items)
-  const derived = await loadAnimal(species)
-  return splitAnimal(composeDerived(derived, paint, undefined, species), derived, species)
+  try {
+    return await splitAnimal(composeDerived(derived, paint, undefined, species), derived)
+  } finally {
+    if (!loaded) derived.dispose()
+  }
 }
 
 export function ColoringCanvas({
@@ -63,20 +71,18 @@ export function ColoringCanvas({
       target.width = width
       target.height = height
     }
+    const paint = document.createElement('canvas')
+    paint.width = derived.width
+    paint.height = derived.height
+    const paintContext = paint.getContext('2d')
+    if (!paintContext) return
+    paintContext.scale(derived.width / WIDTH, derived.height / HEIGHT)
+    drawStrokes(paintContext, items)
+    const composed = composeDerived(derived, paint, undefined, animal)
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
-    drawStrokes(ctx, items)
-    ctx.globalCompositeOperation = 'destination-over'
-    ctx.drawImage(derived.base, 0, 0, WIDTH, HEIGHT)
-    ctx.globalCompositeOperation = 'multiply'
-    ctx.drawImage(derived.shade, 0, 0, WIDTH, HEIGHT)
-    ctx.globalCompositeOperation = 'screen'
-    ctx.globalAlpha = 0.5
-    ctx.drawImage(derived.light, 0, 0, WIDTH, HEIGHT)
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'source-over'
-    ctx.drawImage(derived.fixed, 0, 0, WIDTH, HEIGHT)
-  }, [derived])
+    ctx.drawImage(composed, 0, 0, WIDTH, HEIGHT)
+  }, [animal, derived])
 
   const scheduleRender = useCallback((items: Stroke[]) => {
     cancelAnimationFrame(frameRef.current)
@@ -123,7 +129,7 @@ export function ColoringCanvas({
     activePointer.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  const release = async () => onRelease(animal.id, await createReleaseParts(strokes, animal))
+  const release = async () => onRelease(animal.id, await createReleaseParts(strokes, animal, derived))
 
   return (
     <>

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
+import { getAnimal, getGeneratedAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
 import { ForegroundFerns, SceneLife } from './SceneLife'
 import { useSkyWanderers } from './useSkyWanderers'
 import { useWanderers } from './useWanderers'
 
 const enteredCreations = new Set<string>()
-const IMAGE_WIDTH = 1536
-const IMAGE_HEIGHT = 1024
+const IMAGE_WIDTH = 768
+const IMAGE_HEIGHT = 512
 const ANIMAL_WIDTH = 230
 const ANIMAL_HEIGHT = ANIMAL_WIDTH * IMAGE_HEIGHT / IMAGE_WIDTH
-const FOOT_Y = 868 * ANIMAL_WIDTH / IMAGE_WIDTH
-const WING_ROOT_PATCH_RADIUS = 220
-const WING_ROOT_PATCH_FEATHER = 30
+const FOOT_Y = 434 * ANIMAL_WIDTH / IMAGE_WIDTH
+const WING_ROOT_PATCH_RADIUS = 110
+const WING_ROOT_PATCH_FEATHER = 15
 
 type Actor = {
   id: string
@@ -25,6 +25,7 @@ type Actor = {
 
 function AnimalActor({ actor }: { actor: Actor }) {
   const animal = getAnimal(actor.animalId)
+  const generated = getGeneratedAnimal(animal.id)
   const entering = actor.created && actor.active && !enteredCreations.has(actor.id)
   useEffect(() => {
     if (entering) enteredCreations.add(actor.id)
@@ -42,7 +43,6 @@ function AnimalActor({ actor }: { actor: Actor }) {
       data-animal-id={actor.animalId}
       data-created={actor.created}
       data-dino-id={actor.id}
-      data-entering={entering}
       data-start-x={actor.startX}
       data-start-y={actor.startY}
       key={actor.id}
@@ -53,11 +53,39 @@ function AnimalActor({ actor }: { actor: Actor }) {
         <g data-body-bob transform="translate(0 0)">
           <svg x="0" y="0" width={ANIMAL_WIDTH} height={ANIMAL_HEIGHT} viewBox={`0 0 ${IMAGE_WIDTH} ${IMAGE_HEIGHT}`} overflow="visible">
             {actor.parts.map((part) => {
-              const spec = animal.parts.find((candidate) => candidate.id === part.id)
+              const spec = generated.parts.find((candidate) => candidate.id === part.id)
               const rootPatchId = `wing-root-${actor.id}-${part.id}`
+              const partMaskId = `animal-mask-${actor.id}-${part.id}`
               const hasRootPatch = animal.id === 'pteranodon' && spec?.motion === 'wing' && part.pivot
+              const imageX = part.fullImage ? 0 : part.x
+              const imageY = part.fullImage ? 0 : part.y
+              const imageWidth = part.fullImage ? IMAGE_WIDTH : part.w
+              const imageHeight = part.fullImage ? IMAGE_HEIGHT : part.h
               return (
                 <g key={part.id}>
+                  {part.mask && (
+                    <defs>
+                      <mask
+                        height={IMAGE_HEIGHT}
+                        id={partMaskId}
+                        maskContentUnits="userSpaceOnUse"
+                        maskUnits="userSpaceOnUse"
+                        mask-type="alpha"
+                        width={IMAGE_WIDTH}
+                        x="0"
+                        y="0"
+                      >
+                        <image
+                          href={part.mask}
+                          x={part.x}
+                          y={part.y}
+                          width={part.w}
+                          height={part.h}
+                          preserveAspectRatio="none"
+                        />
+                      </mask>
+                    </defs>
+                  )}
                   {hasRootPatch && part.pivot && (
                     <>
                       <defs>
@@ -80,6 +108,7 @@ function AnimalActor({ actor }: { actor: Actor }) {
                           id={`${rootPatchId}-mask`}
                           maskContentUnits="userSpaceOnUse"
                           maskUnits="userSpaceOnUse"
+                          mask-type="alpha"
                           width={WING_ROOT_PATCH_RADIUS * 2}
                           x={part.pivot.x - WING_ROOT_PATCH_RADIUS}
                           y={part.pivot.y - WING_ROOT_PATCH_RADIUS}
@@ -93,26 +122,36 @@ function AnimalActor({ actor }: { actor: Actor }) {
                           />
                         </mask>
                       </defs>
-                      <image
-                        href={part.image}
-                        mask={`url(#${rootPatchId}-mask)`}
-                        x={part.x}
-                        y={part.y}
-                        width={part.w}
-                        height={part.h}
-                        preserveAspectRatio="none"
-                      />
+                      <g mask={part.mask ? `url(#${partMaskId})` : undefined}>
+                        <image
+                          href={part.image}
+                          mask={`url(#${rootPatchId}-mask)`}
+                          x={imageX}
+                          y={imageY}
+                          width={imageWidth}
+                          height={imageHeight}
+                          preserveAspectRatio="none"
+                        />
+                      </g>
                     </>
                   )}
                   <g
                     data-motion={spec?.motion}
                     data-part-id={part.id}
                     data-phase={spec?.phase}
-                    data-pivot={part.pivot ? `${part.pivot.x},${part.pivot.y}` : undefined}
+                    data-pivot={spec?.pivot ? `${spec.pivot.x},${spec.pivot.y}` : part.pivot ? `${part.pivot.x},${part.pivot.y}` : undefined}
                     data-walk-part={spec?.motion === 'leg' ? part.id : undefined}
                     transform={part.pivot ? `rotate(0 ${part.pivot.x} ${part.pivot.y})` : undefined}
+                    mask={part.mask ? `url(#${partMaskId})` : undefined}
                   >
-                    <image href={part.image} x={part.x} y={part.y} width={part.w} height={part.h} preserveAspectRatio="none" />
+                    <image
+                      href={part.image}
+                      x={imageX}
+                      y={imageY}
+                      width={imageWidth}
+                      height={imageHeight}
+                      preserveAspectRatio="none"
+                    />
                   </g>
                 </g>
               )
@@ -128,9 +167,6 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
   const sceneRef = useRef<HTMLDivElement>(null)
   const groundLayerRef = useRef<SVGGElement>(null)
   const skyLayerRef = useRef<SVGGElement>(null)
-  const [reducedMotion, setReducedMotion] = useState(() =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
   const visibleAmbient = narrow ? ambient.filter((animal) => animal.animalId !== 'trex') : ambient
   const creationKey = [...creations.map((creation) => creation.id), ...visibleAmbient.map((animal) => animal.id)].join('|')
@@ -182,13 +218,6 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
   ]
 
   useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReducedMotion(preference.matches)
-    preference.addEventListener('change', update)
-    return () => preference.removeEventListener('change', update)
-  }, [])
-
-  useEffect(() => {
     const preference = window.matchMedia('(max-width: 599px)')
     const update = () => setNarrow(preference.matches)
     preference.addEventListener('change', update)
@@ -208,14 +237,14 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
         viewBox="0 0 1000 560"
       >
         <image href={`${import.meta.env.BASE_URL}scenes/dinosaur-valley.webp`} x="0" y="0" width="1000" height="560" preserveAspectRatio="xMinYMid slice" />
-        <SceneLife reducedMotion={reducedMotion} />
+        <SceneLife />
         <g ref={skyLayerRef} className="sky-layer">
           {skyActors.map((actor) => <AnimalActor actor={actor} key={actor.id} />)}
         </g>
         <g ref={groundLayerRef} className="dinos-layer">
           {groundActors.map((actor) => <AnimalActor actor={actor} key={actor.id} />)}
         </g>
-        <ForegroundFerns reducedMotion={reducedMotion} />
+        <ForegroundFerns />
       </svg>
       <div className="scene-vignette" />
     </div>

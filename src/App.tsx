@@ -1,6 +1,6 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ColoringCanvas } from './ColoringCanvas'
-import { ANIMALS, getAnimal, prepareAnimalAssets, type AnimalId, type Creation, type PreparedAnimalAssets, type RasterPartImage } from './animals'
+import { ANIMALS, getAnimal, loadAnimal, prepareAmbientAssets, type AnimalId, type Creation, type DerivedAnimal, type RasterPartImage } from './animals'
 import { WorldScene } from './WorldScene'
 import './App.css'
 
@@ -43,14 +43,15 @@ function App() {
   const [color, setColor] = useState(palette[0].value)
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>('triceratops')
   const [creations, setCreations] = useState<Creation[]>([])
-  const [assets, setAssets] = useState<PreparedAnimalAssets | null>(null)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
+  const [editorAssets, setEditorAssets] = useState<DerivedAnimal | null>(null)
+  const ambient = useMemo(() => prepareAmbientAssets(!narrow), [narrow])
   const animal = getAnimal(selectedAnimalId)
-  const ambientCount = assets?.ambient.filter((friend) => !narrow || friend.animalId !== 'trex').length ?? 0
-
-  useEffect(() => {
-    void prepareAnimalAssets().then(setAssets)
-  }, [])
+  const ambientCount = ambient.filter((friend) => !narrow || friend.animalId !== 'trex').length
+  const changeScreen = (next: Screen) => {
+    if (next !== 'color') setEditorAssets(null)
+    setScreen(next)
+  }
 
   useEffect(() => {
     const preference = window.matchMedia('(max-width: 599px)')
@@ -59,17 +60,33 @@ function App() {
     return () => preference.removeEventListener('change', update)
   }, [])
 
+  useEffect(() => {
+    if (screen !== 'color') return
+    let active = true
+    let loaded: DerivedAnimal | null = null
+    void loadAnimal(getAnimal(selectedAnimalId)).then((assets) => {
+      if (!active) {
+        assets.dispose()
+        return
+      }
+      loaded = assets
+      setEditorAssets(assets)
+    })
+    return () => {
+      active = false
+      loaded?.dispose()
+    }
+  }, [screen, selectedAnimalId])
+
   const releaseAnimal = (animalId: AnimalId, parts: RasterPartImage[]) => {
     setCreations((previous) => [...previous, { id: crypto.randomUUID(), animalId, parts }])
-    setScreen('world')
+    changeScreen('world')
   }
-
-  if (!assets) return <main className="loading-screen" aria-live="polite">Preparing your new friends…</main>
 
   return (
     <main className="app-shell">
       <header className="topbar">
-        <button className="brand" onClick={() => setScreen('world')} type="button" aria-label="Little Wild home">
+        <button className="brand" onClick={() => changeScreen('world')} type="button" aria-label="Little Wild home">
           <BrandMark />
           <span>little wild</span>
         </button>
@@ -85,14 +102,14 @@ function App() {
               <h1>Dinosaur Valley</h1>
               <p className="intro-copy">A sunny place for your new dino friends.</p>
             </div>
-            <button className="primary-button world-cta" onClick={() => setScreen('picker')} type="button">
+            <button className="primary-button world-cta" onClick={() => changeScreen('picker')} type="button">
               <span className="button-sparkle" aria-hidden="true">✦</span>
               Color an animal
               <ArrowIcon />
             </button>
           </div>
           <div className="scene-card">
-            <WorldScene creations={creations} ambient={assets.ambient} />
+            <WorldScene creations={creations} ambient={ambient} />
             <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
           <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
         </div>
@@ -102,7 +119,7 @@ function App() {
 
       {screen === 'picker' && (
         <section className="page picker-page">
-          <button className="back-link" onClick={() => setScreen('world')} type="button"><BackIcon />Back to the valley</button>
+          <button className="back-link" onClick={() => changeScreen('world')} type="button"><BackIcon />Back to the valley</button>
           <div className="picker-intro">
             <p className="eyebrow">YOUR FIRST LITTLE FRIEND</p>
             <h1>Who will you color?</h1>
@@ -112,9 +129,9 @@ function App() {
             {ANIMALS.map((choice) => (
               <button className="animal-choice" key={choice.id} onClick={() => {
                 setSelectedAnimalId(choice.id)
-                setScreen('color')
+                changeScreen('color')
                 }} type="button">
-                <span className="choice-art"><img alt="" src={assets.animals[choice.id].originalDataUrl} /></span>
+                <span className="choice-art"><img alt="" src={choice.thumb} /></span>
                 <span className="choice-info"><span className="choice-label">READY TO COLOR</span><strong>{choice.name}</strong><span>{animalTaglines[choice.id]}</span></span>
                 <span className="choice-arrow"><ArrowIcon /></span>
               </button>
@@ -125,14 +142,16 @@ function App() {
 
       {screen === 'color' && (
         <section className="page coloring-page">
-          <button className="back-link" onClick={() => setScreen('picker')} type="button"><BackIcon />Choose another dino</button>
+          <button className="back-link" onClick={() => changeScreen('picker')} type="button"><BackIcon />Choose another dino</button>
           <div className="coloring-heading">
             <div><p className="eyebrow">MAKE IT YOURS</p><h1>Color your {animal.name}</h1></div>
             <p className="color-tip"><span className="tip-star">✦</span>Draw anywhere. Your colors stay inside!</p>
           </div>
           <div className="editor-card">
           <div className="editor-topline"><span><span className="editor-dot" />{animal.name.toUpperCase()}</span><span className="stroke-note">One brush size · One-step undo</span></div>
-            <ColoringCanvas animal={animal} derived={assets.animals[animal.id]} color={color} onRelease={releaseAnimal} />
+            {editorAssets
+              ? <ColoringCanvas animal={animal} derived={editorAssets} color={color} onRelease={releaseAnimal} />
+              : <p className="editor-loading">Preparing your {animal.name}…</p>}
           </div>
           <div className="palette-panel">
             <div className="palette-copy"><strong>Pick a color</strong><span>Choose your favorite</span></div>

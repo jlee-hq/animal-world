@@ -1,18 +1,26 @@
-const CACHE_NAME = 'little-wild-v5'
+const CACHE_NAME = 'little-wild-v6'
 // Resolve paths against the worker's own folder so the app works under any base path (e.g. GitHub Pages)
 const ROOT = new URL('./', self.location).href
+const ANIMAL_MASKS = {
+  triceratops: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  stegosaurus: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  brachiosaurus: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  velociraptor: ['body', 'legFar', 'legNear'],
+  trex: ['body', 'legFar', 'legNear'],
+  pteranodon: ['body', 'wingFar', 'wingNear'],
+}
+const ANIMAL_FILES = Object.entries(ANIMAL_MASKS).flatMap(([id, parts]) => [
+  ...['original', 'fixed', 'shade', 'light', 'thumb'].map((file) => `animals/${id}/${file}.webp`),
+  ...parts.map((part) => `animals/${id}/mask-${part}.webp`),
+  ...(id === 'pteranodon' ? ['animals/pteranodon/teal.webp'] : []),
+])
 const APP_SHELL = [
   ROOT,
   'manifest.webmanifest',
   'little-wild.svg',
-  'animals/triceratops.png',
-  'animals/stegosaurus.png',
-  'animals/brachiosaurus.png',
-  'animals/velociraptor.png',
-  'animals/trex.png',
-  'animals/pteranodon.png',
   'scenes/dinosaur-valley.webp',
   'sprites/fern.webp',
+  ...ANIMAL_FILES,
 ].map((path) => new URL(path, ROOT).href)
 
 self.addEventListener('install', (event) => {
