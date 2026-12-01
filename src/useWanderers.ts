@@ -69,6 +69,9 @@ export function useWanderers(
     const bounds = visibleBounds()
     let visibleWidth = bounds.visibleWidth
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // Reduce Motion: keep the dinos wandering, but slower and with smaller leg swings and bobbing
+    const pace = () => reducedMotion.matches ? 0.45 : 1
+    const swing = () => reducedMotion.matches ? 0.4 : 1
     const visibleEdges = (currentBounds: Bounds & { visibleWidth: number }) => ({
       left: 0,
       right: currentBounds.visibleWidth,
@@ -291,30 +294,6 @@ export function useWanderers(
       && Math.abs(wanderer.x - other.x) < preferredGap(wanderer.y, other.y, wanderer.speciesScale, other.speciesScale),
     )
 
-    const setStill = () => {
-      const currentBounds = visibleBounds()
-      visibleWidth = currentBounds.visibleWidth
-      spreadOnPhone(currentBounds)
-      for (const wanderer of wanderers) {
-        if (!wanderer.walkIn && currentBounds.visibleWidth < 600) {
-          wanderer.facing = 1
-          setAttributeIfChanged(wanderer.element, 'data-walk-in', 'false')
-          setTransform(wanderer)
-          continue
-        }
-        const position = pickPosition(wanderer, currentBounds, wanderer.entering)
-        wanderer.x = position.x
-        wanderer.y = position.y
-        wanderer.targetX = position.x
-        wanderer.targetY = position.y
-        wanderer.walkIn = false
-        setAttributeIfChanged(wanderer.element, 'data-walk-in', 'false')
-        wanderer.facing = 1
-        setTransform(wanderer)
-      }
-      sortByDepth()
-    }
-
     spreadOnPhone(bounds)
     for (const wanderer of wanderers) setTransform(wanderer)
 
@@ -323,12 +302,6 @@ export function useWanderers(
     let previousOrder = ''
 
     const tick = (timestamp: number) => {
-      if (reducedMotion.matches) {
-        setStill()
-        frame = 0
-        return
-      }
-
       const now = timestamp / 1000
       const dt = previousTime ? Math.min(0.06, (timestamp - previousTime) / 1000) : 0
       previousTime = timestamp
@@ -362,10 +335,10 @@ export function useWanderers(
           const dy = wanderer.targetY - wanderer.y
           const distance = Math.hypot(dx, dy)
           if (distance < 1.2) {
-            wanderer.pauseUntil = now + randomBetween(1.2, 3.5)
+            wanderer.pauseUntil = now + randomBetween(1.2, 3.5) / pace()
             wanderer.mode = 'pause'
           } else {
-            const step = Math.min(distance, wanderer.speed * dt)
+            const step = Math.min(distance, wanderer.speed * pace() * dt)
             const nextX = wanderer.x + (dx / distance) * step
             const nextY = wanderer.y + (dy / distance) * step
             const direction = Math.sign(dx)
@@ -396,8 +369,8 @@ export function useWanderers(
         const amplitude = wanderer.legAmplitude
         if (walking) {
           const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / 1536 * scaleFor(wanderer.y, wanderer.speciesScale))
-          wanderer.walkPhase += dt * wanderer.speed / legLength * 3.45
-          wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude
+          wanderer.walkPhase += dt * wanderer.speed * pace() / legLength * 3.45
+          wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * swing()
         }
         else wanderer.legAngle += (0 - wanderer.legAngle) * Math.min(1, dt * 8)
         const bob = -Math.abs(wanderer.legAngle / amplitude) * 3 * (wanderer.biped ? 1.4 : 1)
@@ -422,7 +395,7 @@ export function useWanderers(
           const targetX = Math.max(choice.safe.left, Math.min(choice.safe.right, choice.other.x + choice.direction * (gap + 6)))
           const targetDistance = Math.abs(targetX - choice.other.x)
           const separation = Math.abs(choice.actor.x - choice.other.x)
-          const step = Math.min(gap - separation + 1, choice.space, 38 * dt)
+          const step = Math.min(gap - separation + 1, choice.space, 38 * pace() * dt)
           if (step <= 0) break
           choice.actor.x += choice.direction * step
           choice.actor.facing = choice.direction
@@ -433,9 +406,9 @@ export function useWanderers(
           choice.actor.mode = 'walk'
           choice.actor.speed = Math.max(choice.actor.speed, 38 * choice.actor.speedScale)
           const legLength = Math.max(1, choice.actor.legLength * DINO_WIDTH / 1536 * scaleFor(choice.actor.y, choice.actor.speciesScale))
-          choice.actor.walkPhase += dt * choice.actor.speed / legLength * 3.45
+          choice.actor.walkPhase += dt * choice.actor.speed * pace() / legLength * 3.45
           const amplitude = choice.actor.legAmplitude
-          choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude
+          choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude * swing()
           setTransform(choice.actor, choice.actor.legAngle, -Math.abs(choice.actor.legAngle / amplitude) * 3 * (choice.actor.biped ? 1.4 : 1))
           break
         }
@@ -470,13 +443,10 @@ export function useWanderers(
     observer.observe(scene)
     const handleMotionChange = () => {
       previousTime = 0
-      if (reducedMotion.matches) setStill()
-      else if (!frame) frame = requestAnimationFrame(tick)
     }
     reducedMotion.addEventListener('change', handleMotionChange)
 
-    if (reducedMotion.matches) setStill()
-    else frame = requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
 
     return () => {
       cancelAnimationFrame(frame)

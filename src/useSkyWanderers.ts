@@ -63,6 +63,9 @@ export function useSkyWanderers(
     let visibleTop = initialBounds.top
     let visibleBottom = initialBounds.bottom
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // Reduce Motion: keep them flying, but slower with gentler flaps and bobbing
+    const pace = () => reducedMotion.matches ? 0.45 : 1
+    const swing = () => reducedMotion.matches ? 0.4 : 1
     const elements = Array.from(layer.querySelectorAll<SVGGElement>(':scope > .sky-instance'))
     const flyers: Flyer[] = elements.map((element, index) => {
       const created = element.dataset.created === 'true'
@@ -156,7 +159,7 @@ export function useSkyWanderers(
     }
 
     const setTransform = (flyer: Flyer, now: number, bank = 0) => {
-      const bob = reducedMotion.matches ? 0 : Math.sin(now * 2.1 + flyer.phase) * 2.2
+      const bob = Math.sin(now * 2.1 * pace() + flyer.phase) * 2.2 * swing()
       setAttributeIfChanged(
         flyer.element,
         'transform',
@@ -167,11 +170,9 @@ export function useSkyWanderers(
         const pivot = wing.dataset.pivot?.split(',').map(Number) ?? []
         if (pivot.length !== 2) continue
         const phase = Number(wing.dataset.phase) || 0
-        const angle = reducedMotion.matches
-          ? 0
-          : flyer.mode === 'flap'
-            ? Math.sin(now * Math.PI * 5 + phase) * 6
-            : Math.cos(phase) * 3
+        const angle = (flyer.mode === 'flap'
+          ? Math.sin(now * Math.PI * 5 * pace() + phase) * 6
+          : Math.cos(phase) * 3) * swing()
         setAttributeIfChanged(wing, 'transform', `rotate(${angle.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
       }
     }
@@ -202,36 +203,6 @@ export function useSkyWanderers(
       }
       sortByDepth()
     }
-    const setStill = () => {
-      const width = bounds().width
-      const currentBounds = bounds()
-      visibleWidth = width
-      visibleTop = currentBounds.top
-      visibleBottom = currentBounds.bottom
-      for (const flyer of flyers) {
-        flyer.flyIn = false
-        setAttributeIfChanged(flyer.element, 'data-fly-in', 'false')
-      }
-      if (width < 600) spreadOnNarrowView(width)
-      for (const flyer of flyers) {
-        if (width < 600) {
-          flyer.targetX = flyer.x
-          flyer.targetY = flyer.y
-          setTransform(flyer, 0)
-          continue
-        }
-        const point = pickTarget(flyer, width)
-        flyer.x = point.x
-        flyer.y = point.y
-        flyer.targetX = point.x
-        flyer.targetY = point.y
-        flyer.flyIn = false
-        flyer.facing = 1
-        setAttributeIfChanged(flyer.element, 'data-fly-in', 'false')
-        setTransform(flyer, 0)
-      }
-      sortByDepth()
-    }
     const now = performance.now() / 1000
     spreadOnNarrowView(visibleWidth)
     for (const flyer of flyers) {
@@ -243,11 +214,6 @@ export function useSkyWanderers(
     let lastTime = 0
     let frame = 0
     const tick = (timestamp: number) => {
-      if (reducedMotion.matches) {
-        setStill()
-        frame = 0
-        return
-      }
       const now = timestamp / 1000
       const dt = lastTime ? Math.min(0.06, (timestamp - lastTime) / 1000) : 0
       lastTime = timestamp
@@ -282,7 +248,7 @@ export function useSkyWanderers(
           flyer.targetY = target.y
           flyer.speed = randomBetween(40, 70)
         } else {
-          const step = Math.min(distance, flyer.speed * dt)
+          const step = Math.min(distance, flyer.speed * pace() * dt)
           const nextX = flyer.x + dx / distance * step
           const nextY = flyer.y + dy / distance * step
           const blocked = !flyer.flyIn && flyers.some((other) => {
@@ -303,7 +269,7 @@ export function useSkyWanderers(
           }
         }
         const verticalDirection = dy / Math.max(1, distance)
-        setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6)))
+        setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6 * swing())))
       }
       frame = requestAnimationFrame(tick)
     }
@@ -331,12 +297,9 @@ export function useSkyWanderers(
     observer.observe(scene)
     const onMotionChange = () => {
       lastTime = 0
-      if (reducedMotion.matches) setStill()
-      else if (!frame) frame = requestAnimationFrame(tick)
     }
     reducedMotion.addEventListener('change', onMotionChange)
-    if (reducedMotion.matches) setStill()
-    else frame = requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
 
     return () => {
       cancelAnimationFrame(frame)
