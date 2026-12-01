@@ -207,7 +207,7 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
         role="img"
         viewBox="0 0 1000 560"
       >
-        <image href="/scenes/dinosaur-valley.webp" x="0" y="0" width="1000" height="560" preserveAspectRatio="xMinYMid slice" />
+        <image href={`${import.meta.env.BASE_URL}scenes/dinosaur-valley.webp`} x="0" y="0" width="1000" height="560" preserveAspectRatio="xMinYMid slice" />
         <SceneLife reducedMotion={reducedMotion} />
         <g ref={skyLayerRef} className="sky-layer">
           {skyActors.map((actor) => <AnimalActor actor={actor} key={actor.id} />)}

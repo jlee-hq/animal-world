@@ -1,26 +1,28 @@
-const CACHE_NAME = 'little-wild-v4'
+const CACHE_NAME = 'little-wild-v5'
+// Resolve paths against the worker's own folder so the app works under any base path (e.g. GitHub Pages)
+const ROOT = new URL('./', self.location).href
 const APP_SHELL = [
-  '/',
-  '/manifest.webmanifest',
-  '/little-wild.svg',
-  '/animals/triceratops.png',
-  '/animals/stegosaurus.png',
-  '/animals/brachiosaurus.png',
-  '/animals/velociraptor.png',
-  '/animals/trex.png',
-  '/animals/pteranodon.png',
-  '/scenes/dinosaur-valley.webp',
-  '/sprites/fern.webp',
-]
+  ROOT,
+  'manifest.webmanifest',
+  'little-wild.svg',
+  'animals/triceratops.png',
+  'animals/stegosaurus.png',
+  'animals/brachiosaurus.png',
+  'animals/velociraptor.png',
+  'animals/trex.png',
+  'animals/pteranodon.png',
+  'scenes/dinosaur-valley.webp',
+  'sprites/fern.webp',
+].map((path) => new URL(path, ROOT).href)
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (cache) => {
         await cache.addAll(APP_SHELL)
-        const page = await cache.match('/')
+        const page = await cache.match(ROOT)
         const markup = await page.text()
-        const assets = [...markup.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((match) => match[1])
+        const assets = [...markup.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((match) => new URL(match[1], ROOT).href)
         await cache.addAll(assets)
       })
       .then(() => self.skipWaiting()),
@@ -44,10 +46,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) void caches.open(CACHE_NAME).then((cache) => cache.put('/', response.clone()))
+          if (response.ok) void caches.open(CACHE_NAME).then((cache) => cache.put(ROOT, response.clone()))
           return response
         })
-        .catch(() => caches.match('/')),
+        .catch(() => caches.match(ROOT)),
     )
     return
   }

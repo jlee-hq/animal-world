@@ -207,7 +207,7 @@ export function ForegroundFerns({ reducedMotion }: { reducedMotion: boolean }) {
               values="-2 0 0;2 0 0;-2 0 0"
             />
           )}
-          <image href="/sprites/fern.webp" x="-66" y="-132" width="132" height="132" preserveAspectRatio="none" />
+          <image href={`${import.meta.env.BASE_URL}sprites/fern.webp`} x="-66" y="-132" width="132" height="132" preserveAspectRatio="none" />
         </g>
       </g>
       <g transform="translate(992 560) scale(-1 1)">
@@ -222,7 +222,7 @@ export function ForegroundFerns({ reducedMotion }: { reducedMotion: boolean }) {
               values="2 0 0;-2 0 0;2 0 0"
             />
           )}
-          <image href="/sprites/fern.webp" x="-57" y="-114" width="114" height="114" preserveAspectRatio="none" />
+          <image href={`${import.meta.env.BASE_URL}sprites/fern.webp`} x="-57" y="-114" width="114" height="114" preserveAspectRatio="none" />
         </g>
       </g>
     </g>

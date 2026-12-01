@@ -58,7 +58,7 @@ export type DerivedAnimal = {
 export const TRICERATOPS: RasterAnimal = {
   id: 'triceratops',
   name: 'Triceratops',
-  src: '/animals/triceratops.png',
+  src: `${import.meta.env.BASE_URL}animals/triceratops.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
@@ -77,7 +77,7 @@ export const TRICERATOPS: RasterAnimal = {
 export const PTERANODON: RasterAnimal = {
   id: 'pteranodon',
   name: 'Pteranodon',
-  src: '/animals/pteranodon.png',
+  src: `${import.meta.env.BASE_URL}animals/pteranodon.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
@@ -108,7 +108,7 @@ export const PTERANODON: RasterAnimal = {
 export const STEGOSAURUS: RasterAnimal = {
   id: 'stegosaurus',
   name: 'Stegosaurus',
-  src: '/animals/stegosaurus.png',
+  src: `${import.meta.env.BASE_URL}animals/stegosaurus.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
@@ -127,7 +127,7 @@ export const STEGOSAURUS: RasterAnimal = {
 export const BRACHIOSAURUS: RasterAnimal = {
   id: 'brachiosaurus',
   name: 'Brachiosaurus',
-  src: '/animals/brachiosaurus.png',
+  src: `${import.meta.env.BASE_URL}animals/brachiosaurus.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
@@ -146,7 +146,7 @@ export const BRACHIOSAURUS: RasterAnimal = {
 export const VELOCIRAPTOR: RasterAnimal = {
   id: 'velociraptor',
   name: 'Velociraptor',
-  src: '/animals/velociraptor.png',
+  src: `${import.meta.env.BASE_URL}animals/velociraptor.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
@@ -163,7 +163,7 @@ export const VELOCIRAPTOR: RasterAnimal = {
 export const TREX: RasterAnimal = {
   id: 'trex',
   name: 'T. rex',
-  src: '/animals/trex.png',
+  src: `${import.meta.env.BASE_URL}animals/trex.png`,
   width: 1536,
   height: 1024,
   baseColor: '#ffffff',
