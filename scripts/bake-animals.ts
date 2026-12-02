@@ -27,12 +27,155 @@ type GeneratedAnimal = {
   height: number
   original: string
   fixed: string
+  fixedHd: string
   shade: string
   light: string
+  roarOriginal?: string
+  roarFixed?: string
+  roarShade?: string
+  roarLight?: string
   thumb: string
   teal?: string
   parts: GeneratedPart[]
   files: string[]
+}
+
+function closeMask(mask: Uint8Array, width: number, height: number, radius: number) {
+  const dilated = new Uint8Array(mask.length)
+  const closed = new Uint8Array(mask.length)
+  for (let y = radius; y < height - radius; y++) for (let x = radius; x < width - radius; x++) {
+    const i = y * width + x
+    for (let dy = -radius; dy <= radius && !dilated[i]; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      if (mask[(y + dy) * width + x + dx]) { dilated[i] = 1; break }
+    }
+  }
+  for (let y = radius; y < height - radius; y++) for (let x = radius; x < width - radius; x++) {
+    const i = y * width + x
+    let full = true
+    for (let dy = -radius; dy <= radius && full; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      if (!dilated[(y + dy) * width + x + dx]) { full = false; break }
+    }
+    if (full) closed[i] = 1
+  }
+  return closed
+}
+
+function makeHeadRegion(closed: Uint8ClampedArray, roar: Uint8ClampedArray) {
+  const x0 = 480, y0 = 35, x1 = WIDTH, y1 = 285
+  const mask = new Uint8Array(WIDTH * HEIGHT)
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * WIDTH + x) * 4
+    const a = closed[i + 3] / 255, b = roar[i + 3] / 255
+    if (Math.max(
+      Math.abs(closed[i] * a - roar[i] * b),
+      Math.abs(closed[i + 1] * a - roar[i + 1] * b),
+      Math.abs(closed[i + 2] * a - roar[i + 2] * b),
+      Math.abs(closed[i + 3] - roar[i + 3]),
+    ) > 24) mask[y * WIDTH + x] = 1
+  }
+  const closedMask = closeMask(mask, WIDTH, HEIGHT, 2)
+  const result = new Uint8Array(mask.length)
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * WIDTH + x
+    if (!closedMask[i]) continue
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+      const px = x + dx, py = y + dy
+      if (px >= x0 && px < x1 && py >= y0 && py < y1) result[py * WIDTH + px] = 1
+    }
+  }
+  const outside = new Uint8Array(result.length)
+  const queue: number[] = []
+  for (let x = x0; x < x1; x++) for (const y of [y0, y1 - 1]) {
+    const i = y * WIDTH + x
+    if (!result[i] && !outside[i]) { outside[i] = 1; queue.push(i) }
+  }
+  for (let y = y0; y < y1; y++) for (const x of [x0, x1 - 1]) {
+    const i = y * WIDTH + x
+    if (!result[i] && !outside[i]) { outside[i] = 1; queue.push(i) }
+  }
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const i = queue[cursor], x = i % WIDTH, y = Math.floor(i / WIDTH)
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue
+      const next = ny * WIDTH + nx
+      if (!result[next] && !outside[next]) { outside[next] = 1; queue.push(next) }
+    }
+  }
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * WIDTH + x
+    if (!outside[i]) result[i] = 1
+  }
+  const diffAt = (i: number) => {
+    const p = i * 4, a = closed[p + 3] / 255, b = roar[p + 3] / 255
+    return Math.max(Math.abs(closed[p] * a - roar[p] * b), Math.abs(closed[p + 1] * a - roar[p + 1] * b),
+      Math.abs(closed[p + 2] * a - roar[p + 2] * b), Math.abs(closed[p + 3] - roar[p + 3]))
+  }
+  let expanded = 0
+  for (let pass = 0; pass < 80; pass++) {
+    const additions = new Set<number>()
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = y * WIDTH + x
+      if (!result[i] || result[i - 1] && result[i + 1] && result[i - WIDTH] && result[i + WIDTH] || diffAt(i) <= 40) continue
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        if (nx >= x0 && nx < x1 && ny >= y0 && ny < y1 && !result[ny * WIDTH + nx]) additions.add(ny * WIDTH + nx)
+      }
+    }
+    if (!additions.size) break
+    for (const i of additions) result[i] = 1
+    expanded += additions.size
+  }
+  return { region: result, expanded }
+}
+
+function boundaryDiff(region: Uint8Array, a: Uint8ClampedArray, b: Uint8ClampedArray) {
+  let maximum = 0, total = 0, visibleMaximum = 0, visibleTotal = 0, count = 0, maxX = 0, maxY = 0, above40 = 0
+  let highX0 = WIDTH, highY0 = HEIGHT, highX1 = 0, highY1 = 0
+  const highPoints: Array<[number, number, number]> = []
+  for (let y = 1; y < HEIGHT - 1; y++) for (let x = 1; x < WIDTH - 1; x++) {
+    const i = y * WIDTH + x
+    if (!region[i] || region[i - 1] && region[i + 1] && region[i - WIDTH] && region[i + WIDTH]) continue
+    const p = i * 4
+    const aa = a[p + 3] / 255, ba = b[p + 3] / 255
+    const diff = Math.max(
+      Math.abs(a[p] - b[p]),
+      Math.abs(a[p + 1] - b[p + 1]),
+      Math.abs(a[p + 2] - b[p + 2]),
+      Math.abs(a[p + 3] - b[p + 3]),
+    )
+    const visibleDiff = Math.max(
+      Math.abs(a[p] * aa - b[p] * ba),
+      Math.abs(a[p + 1] * aa - b[p + 1] * ba),
+      Math.abs(a[p + 2] * aa - b[p + 2] * ba),
+      Math.abs(a[p + 3] - b[p + 3]),
+    )
+    if (diff > maximum) { maximum = diff; maxX = x; maxY = y }
+    if (diff > 40) {
+      above40 += 1
+      highX0 = Math.min(highX0, x); highY0 = Math.min(highY0, y)
+      highX1 = Math.max(highX1, x); highY1 = Math.max(highY1, y)
+      highPoints.push([x, y, diff])
+    }
+    total += diff; count += 1
+    visibleMaximum = Math.max(visibleMaximum, visibleDiff)
+    visibleTotal += visibleDiff
+  }
+  return { maximum, mean: count ? total / count : 0, visibleMaximum, visibleMean: count ? visibleTotal / count : 0, count, maxX, maxY, above40, highBounds: above40 ? [highX0, highY0, highX1, highY1] : null, highPoints }
+}
+
+function headMask(source: Uint8ClampedArray, region: Uint8Array) {
+  const mask = new Uint8ClampedArray(source.length)
+  for (let i = 0; i < region.length; i++) if (region[i] && source[i * 4 + 3]) {
+    mask[i * 4 + 3] = source[i * 4 + 3]
+  }
+  return mask
+}
+
+function maskBounds(mask: Uint8ClampedArray, width: number, height: number): PixelBounds {
+  let x0 = width, y0 = height, x1 = 0, y1 = 0
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[(y * width + x) * 4 + 3]) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+  }
+  return [x0, y0, x1 - x0 + 1, y1 - y0 + 1]
 }
 
 function scalePart(part: PartSpec): PartSpec {
@@ -50,6 +193,10 @@ function scalePart(part: PartSpec): PartSpec {
     pivot: { x: part.pivot.x * 0.5, y: part.pivot.y * 0.5 },
     overlap: part.overlap === undefined ? undefined : part.overlap * 0.5,
   }
+}
+
+function scaleFlatRegion(region: [number, number][]) {
+  return region.map(([x, y]): [number, number] => [x * 0.5, y * 0.5])
 }
 
 function cropRgba(source: Uint8ClampedArray, bounds: PixelBounds, width: number) {
@@ -111,6 +258,7 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
   const source = path.join(sourceDirectory, `${spec.id}.png`)
   const targetDirectory = path.join(outputDirectory, spec.id)
   await fs.mkdir(targetDirectory, { recursive: true })
+  if (spec.id === 'trex') await fs.rm(path.join(targetDirectory, 'mask-jaw.webp'), { force: true })
   const { data, info } = await sharp(source)
     .resize(WIDTH, HEIGHT)
     .ensureAlpha()
@@ -120,20 +268,79 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
     throw new Error(`Unexpected resized image shape for ${spec.id}: ${info.width}x${info.height}x${info.channels}`)
   }
   const rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength)
-  const layers = deriveLayers(rgba, WIDTH, HEIGHT, { parts: spec.parts.map(scalePart) })
+  const layers = deriveLayers(rgba, WIDTH, HEIGHT, {
+    parts: spec.parts.map(scalePart),
+    flatRegions: spec.flatRegions?.map(scaleFlatRegion),
+  })
+  const { data: sourceHd, info: hdInfo } = await sharp(source)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  if (hdInfo.width !== spec.width || hdInfo.height !== spec.height || hdInfo.channels !== 4) {
+    throw new Error(`Unexpected source image shape for ${spec.id}: ${hdInfo.width}x${hdInfo.height}x${hdInfo.channels}`)
+  }
+  const hdLayers = deriveLayers(new Uint8ClampedArray(sourceHd.buffer, sourceHd.byteOffset, sourceHd.byteLength), hdInfo.width, hdInfo.height, spec)
   const normalizedOriginal = new Uint8ClampedArray(rgba)
   for (let i = 3; i < normalizedOriginal.length; i += 4) {
     if (normalizedOriginal[i] < 8) normalizedOriginal[i] = 0
   }
+  let headBounds: PixelBounds | null = null
+  let headRoarBounds: PixelBounds | null = null
+  let roarLayers: ReturnType<typeof deriveLayers> | null = null
+  let roarOriginal: Uint8ClampedArray | null = null
+  if (spec.id === 'trex') {
+    const roarPath = path.join(sourceDirectory, 'trex-roar.png')
+    const { data: roarData } = await sharp(roarPath).resize(WIDTH, HEIGHT).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    roarOriginal = new Uint8ClampedArray(roarData.buffer, roarData.byteOffset, roarData.byteLength)
+    const headRegion = makeHeadRegion(normalizedOriginal, roarOriginal)
+    const region = headRegion.region
+    console.log(`T. rex head seam: ${JSON.stringify({ ...boundaryDiff(region, normalizedOriginal, roarOriginal), expandedPixels: headRegion.expanded })}`)
+    const closedHeadMask = headMask(normalizedOriginal, region)
+    const openHeadMask = headMask(roarOriginal, region)
+    headBounds = maskBounds(closedHeadMask, WIDTH, HEIGHT)
+    headRoarBounds = maskBounds(openHeadMask, WIDTH, HEIGHT)
+    layers.masks.body = new Uint8ClampedArray(layers.masks.body)
+    for (let i = 0; i < region.length; i++) if (region[i]) {
+      layers.masks.body[i * 4 + 3] = 0
+    }
+    layers.masks.head = closedHeadMask
+    layers.masks.headRoar = openHeadMask
+    layers.bboxes.body = maskBounds(layers.masks.body, WIDTH, HEIGHT)
+    layers.bboxes.head = headBounds
+    layers.bboxes.headRoar = headRoarBounds
+    roarLayers = deriveLayers(roarOriginal, WIDTH, HEIGHT, {
+      parts: spec.parts.map(scalePart),
+      flatRegions: spec.flatRegions?.map(scaleFlatRegion),
+    })
+    for (let i = 0; i < region.length; i++) {
+      const p = i * 4
+      if (!region[i] || !roarOriginal[p + 3]) continue
+      const [r, g, b] = roarOriginal.subarray(p, p + 3)
+      if (r > 90 && r > g * 1.35 && r > b * 1.25 && g < 150) {
+        for (let c = 0; c < 3; c++) roarLayers.fixed[p + c] = roarOriginal[p + c]
+        roarLayers.fixed[p + 3] = 255
+      }
+    }
+  }
 
-  const files = ['original.webp', 'fixed.webp', 'shade.webp', 'light.webp', 'thumb.webp']
+  const files = ['original.webp', 'fixed.webp', 'fixed-hd.webp', 'shade.webp', 'light.webp', 'thumb.webp']
   await Promise.all([
     writeRgba(path.join(targetDirectory, 'original.webp'), normalizedOriginal, WIDTH, HEIGHT),
     writeRgba(path.join(targetDirectory, 'fixed.webp'), layers.fixed, WIDTH, HEIGHT, true),
+    writeRgba(path.join(targetDirectory, 'fixed-hd.webp'), hdLayers.fixed, hdInfo.width, hdInfo.height, true),
     writeRgba(path.join(targetDirectory, 'shade.webp'), layers.shade, WIDTH, HEIGHT),
     writeRgba(path.join(targetDirectory, 'light.webp'), layers.light, WIDTH, HEIGHT),
     sharp(source).resize({ width: 320 }).webp({ quality: 82, alphaQuality: 100 }).toFile(path.join(targetDirectory, 'thumb.webp')),
   ])
+  if (roarLayers && roarOriginal) {
+    await Promise.all([
+      writeRgba(path.join(targetDirectory, 'roar-original.webp'), roarOriginal, WIDTH, HEIGHT),
+      writeRgba(path.join(targetDirectory, 'roar-fixed.webp'), roarLayers.fixed, WIDTH, HEIGHT, true),
+      writeRgba(path.join(targetDirectory, 'roar-shade.webp'), roarLayers.shade, WIDTH, HEIGHT),
+      writeRgba(path.join(targetDirectory, 'roar-light.webp'), roarLayers.light, WIDTH, HEIGHT),
+    ])
+    files.push('roar-original.webp', 'roar-fixed.webp', 'roar-shade.webp', 'roar-light.webp')
+  }
 
   if (spec.id === 'pteranodon') {
     await writeRgba(path.join(targetDirectory, 'teal.webp'), tintLayers(layers.alpha, layers, '#5fb3b3'), WIDTH, HEIGHT)
@@ -165,14 +372,24 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
       layer: part.layer,
     })
   }
+  if (headBounds && headRoarBounds) {
+    for (const [id, bounds] of [['head', headBounds], ['headRoar', headRoarBounds]] as const) {
+      const file = `mask-${id}.webp`
+      await writeRgba(path.join(targetDirectory, file), cropRgba(layers.masks[id], bounds, WIDTH), bounds[2], bounds[3], true)
+      files.push(file)
+      parts.push({ id, file, bbox: bounds, layer: 'front' })
+    }
+  }
 
   return [spec.id, {
     width: WIDTH,
     height: HEIGHT,
     original: 'original.webp',
     fixed: 'fixed.webp',
+    fixedHd: 'fixed-hd.webp',
     shade: 'shade.webp',
     light: 'light.webp',
+    ...(roarLayers ? { roarOriginal: 'roar-original.webp', roarFixed: 'roar-fixed.webp', roarShade: 'roar-shade.webp', roarLight: 'roar-light.webp' } : {}),
     thumb: 'thumb.webp',
     ...(spec.id === 'pteranodon' ? { teal: 'teal.webp' } : {}),
     parts,

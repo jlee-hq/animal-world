@@ -26,6 +26,7 @@ export type AnimalSpec = {
   walkSpeed: number
   biped: boolean
   parts: PartSpec[]
+  flatRegions?: [number, number][][]
 }
 
 export const TRICERATOPS: AnimalSpec = {
@@ -122,8 +123,11 @@ export const VELOCIRAPTOR: AnimalSpec = {
   scale: 0.72,
   walkSpeed: 1.4,
   biped: true,
+  flatRegions: [
+    [[836, 622], [846, 614], [870, 606], [901, 595], [927, 586], [938, 584], [947, 594], [948, 642], [868, 642], [846, 638]],
+  ],
   parts: [
-    { id: 'legFar', region: [[485, 642], [776, 642], [776, 1024], [485, 1024]], pivot: { x: 687.5, y: 670 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 28 },
+    { id: 'legFar', region: [[560, 672], [680, 672], [650, 700], [615, 720], [594, 740], [582, 760], [574, 780], [720, 780], [720, 1024], [420, 1024], [420, 880], [430, 850], [450, 824], [462, 798], [470, 770], [480, 740], [485, 700], [500, 680]], pivot: { x: 620, y: 700 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 28 },
     { id: 'legNear', region: [[824, 642], [1079, 642], [1079, 1024], [824, 1024]], pivot: { x: 910.5, y: 670 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 28 },
   ],
 }
@@ -138,8 +142,11 @@ export const TREX: AnimalSpec = {
   scale: 1,
   walkSpeed: 1,
   biped: true,
+  flatRegions: [
+    [[1095, 420], [1234, 420], [1240, 470], [1225, 518], [1200, 535], [1175, 522], [1150, 492], [1115, 488], [1088, 475]],
+  ],
   parts: [
-    { id: 'legFar', region: [[429, 662], [782, 662], [782, 1024], [429, 1024]], pivot: { x: 652, y: 690 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 28 },
+    { id: 'legFar', region: [[429, 662], [558, 662], [570, 653], [584, 638], [597, 619], [605, 610], [598, 629], [586, 646], [568, 664], [547, 680], [524, 695], [504, 714], [489, 735], [479, 757], [474, 779], [475, 798], [486, 812], [700, 812], [700, 1024], [429, 1024]], pivot: { x: 566, y: 662 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 28 },
     { id: 'legNear', region: [[852, 662], [1136, 662], [1136, 1024], [852, 1024]], pivot: { x: 942.5, y: 690 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 28 },
   ],
 }

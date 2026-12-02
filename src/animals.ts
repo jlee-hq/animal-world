@@ -19,8 +19,13 @@ type GeneratedAnimal = {
   height: number
   original: string
   fixed: string
+  fixedHd: string
   shade: string
   light: string
+  roarOriginal?: string
+  roarFixed?: string
+  roarShade?: string
+  roarLight?: string
   thumb: string
   teal?: string
   parts: GeneratedPart[]
@@ -45,11 +50,13 @@ export type DerivedAnimal = {
   height: number
   original: HTMLImageElement
   fixed: HTMLImageElement
+  fixedHd: HTMLImageElement | null
   shade: HTMLImageElement
   light: HTMLImageElement
   parts: GeneratedPart[]
   masks: Map<AnimalPartId, HTMLImageElement>
   loadMasks: () => Promise<void>
+  loadFixedHd: () => Promise<HTMLImageElement>
   dispose: () => void
 }
 
@@ -117,11 +124,14 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
   ])
   const masks = new Map<AnimalPartId, HTMLImageElement>()
   let masksPromise: Promise<void> | null = null
+  let fixedHdPromise: Promise<HTMLImageElement> | null = null
+  let disposed = false
   const asset: DerivedAnimal = {
     width: generated.width,
     height: generated.height,
     original,
     fixed,
+    fixedHd: null,
     shade,
     light,
     parts: generated.parts,
@@ -134,8 +144,25 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
       }
       return masksPromise
     },
+    loadFixedHd() {
+      if (!fixedHdPromise) {
+        fixedHdPromise = loadImage(animalAssetUrl(animal.id, generated.fixedHd)).then((image) => {
+          if (disposed) {
+            image.src = ''
+            throw new Error('Animal assets have been disposed')
+          }
+          asset.fixedHd = image
+          return image
+        })
+      }
+      return fixedHdPromise
+    },
     dispose() {
-      for (const image of [original, fixed, shade, light, ...masks.values()]) image.src = ''
+      disposed = true
+      for (const image of [original, fixed, asset.fixedHd, shade, light, ...masks.values()]) {
+        if (image) image.src = ''
+      }
+      asset.fixedHd = null
       masks.clear()
     },
   }
@@ -147,30 +174,50 @@ export function composeDerived(
   paint: CanvasImageSource | null,
   fill: string | undefined,
   animal: RasterAnimal,
+  options: {
+    width?: number
+    height?: number
+    outline?: CanvasImageSource | null
+    output?: HTMLCanvasElement
+    layers?: {
+      original: CanvasImageSource
+      shade: CanvasImageSource
+      light: CanvasImageSource
+    }
+    paintClipped?: boolean
+  } = {},
 ) {
-  const output = canvas(derived.width, derived.height)
+  const width = options.width ?? derived.width
+  const height = options.height ?? derived.height
+  const output = options.output ?? canvas(width, height)
+  if (output.width !== width) output.width = width
+  if (output.height !== height) output.height = height
   const ctx = context(output)
   ctx.fillStyle = fill ?? animal.baseColor
-  ctx.fillRect(0, 0, derived.width, derived.height)
+  ctx.fillRect(0, 0, width, height)
   ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(derived.original, 0, 0, derived.width, derived.height)
+  ctx.drawImage(options.layers?.original ?? derived.original, 0, 0, width, height)
   ctx.globalCompositeOperation = 'source-over'
   if (paint) {
-    const clipped = canvas(derived.width, derived.height)
-    const clipContext = context(clipped)
-    clipContext.drawImage(paint, 0, 0, derived.width, derived.height)
-    clipContext.globalCompositeOperation = 'destination-in'
-    clipContext.drawImage(derived.original, 0, 0, derived.width, derived.height)
-    ctx.drawImage(clipped, 0, 0)
+    if (options.paintClipped) {
+      ctx.drawImage(paint, 0, 0, width, height)
+    } else {
+      const clipped = canvas(width, height)
+      const clipContext = context(clipped)
+      clipContext.drawImage(paint, 0, 0, width, height)
+      clipContext.globalCompositeOperation = 'destination-in'
+      clipContext.drawImage(options.layers?.original ?? derived.original, 0, 0, width, height)
+      ctx.drawImage(clipped, 0, 0)
+    }
   }
   ctx.globalCompositeOperation = 'multiply'
-  ctx.drawImage(derived.shade, 0, 0, derived.width, derived.height)
+  ctx.drawImage(options.layers?.shade ?? derived.shade, 0, 0, width, height)
   ctx.globalCompositeOperation = 'screen'
   ctx.globalAlpha = 0.5
-  ctx.drawImage(derived.light, 0, 0, derived.width, derived.height)
+  ctx.drawImage(options.layers?.light ?? derived.light, 0, 0, width, height)
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
-  ctx.drawImage(derived.fixed, 0, 0, derived.width, derived.height)
+  if (options.outline !== null) ctx.drawImage(options.outline ?? derived.fixed, 0, 0, width, height)
   return output
 }
 
@@ -203,9 +250,10 @@ export async function splitAnimal(
 function ambientParts(animal: RasterAnimal, imageFile: string): RasterPartImage[] {
   return manifest[animal.id].parts.map((part) => {
     const [x, y, w, h] = part.bbox
+    const partImageFile = part.id === 'headRoar' ? manifest[animal.id].roarOriginal ?? imageFile : imageFile
     return {
       id: part.id,
-      image: animalAssetUrl(animal.id, imageFile),
+      image: animalAssetUrl(animal.id, partImageFile),
       x,
       y,
       w,
@@ -215,6 +263,20 @@ function ambientParts(animal: RasterAnimal, imageFile: string): RasterPartImage[
       fullImage: true,
     }
   })
+}
+
+export async function loadRoarLayers(animal: RasterAnimal) {
+  const generated = manifest[animal.id]
+  if (!generated.roarOriginal || !generated.roarFixed || !generated.roarShade || !generated.roarLight) {
+    throw new Error(`No roar layers for ${animal.id}`)
+  }
+  const [original, fixed, shade, light] = await Promise.all([
+    loadImage(animalAssetUrl(animal.id, generated.roarOriginal)),
+    loadImage(animalAssetUrl(animal.id, generated.roarFixed)),
+    loadImage(animalAssetUrl(animal.id, generated.roarShade)),
+    loadImage(animalAssetUrl(animal.id, generated.roarLight)),
+  ])
+  return { original, fixed, shade, light }
 }
 
 export function prepareAmbientAssets(includeTrex: boolean): AmbientAnimal[] {

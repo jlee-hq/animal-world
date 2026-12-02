@@ -1,4 +1,4 @@
-import type { CutRegion, PartSpec, PartRegion } from './animalSpecs'
+import type { AnimalSpec, CutRegion, PartSpec, PartRegion } from './animalSpecs'
 
 export type PixelBounds = [number, number, number, number]
 export type DerivedLayers = {
@@ -8,6 +8,16 @@ export type DerivedLayers = {
   light: Uint8ClampedArray
   masks: Record<string, Uint8ClampedArray>
   bboxes: Record<string, PixelBounds>
+}
+
+type FlatArea = {
+  partMask?: Uint8ClampedArray
+  regionMask?: Uint8Array
+  allowMaskEscape: boolean
+  seedY: number
+  minY: number
+  minimum: number
+  maximum: number
 }
 
 function contains(x: number, y: number, polygon: [number, number][]) {
@@ -68,6 +78,18 @@ function makePartMask(
   return { mask, overlap }
 }
 
+function makeRegionMask(width: number, height: number, polygon: [number, number][]) {
+  const mask = new Uint8Array(width * height)
+  const minX = Math.max(0, Math.floor(Math.min(...polygon.map(([x]) => x))))
+  const minY = Math.max(0, Math.floor(Math.min(...polygon.map(([, y]) => y))))
+  const maxX = Math.min(width - 1, Math.ceil(Math.max(...polygon.map(([x]) => x))))
+  const maxY = Math.min(height - 1, Math.ceil(Math.max(...polygon.map(([, y]) => y))))
+  for (let y = minY; y <= maxY; y += 1) for (let x = minX; x <= maxX; x += 1) {
+    if (contains(x + 0.5, y + 0.5, polygon)) mask[y * width + x] = 1
+  }
+  return mask
+}
+
 function findBounds(mask: Uint8ClampedArray, width: number, height: number): PixelBounds {
   let x0 = width
   let y0 = height
@@ -100,7 +122,7 @@ export function deriveLayers(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  spec: { parts: PartSpec[] },
+  spec: Pick<AnimalSpec, 'parts' | 'flatRegions'>,
 ): DerivedLayers {
   const length = width * height
   const source = new Uint8ClampedArray(rgba)
@@ -141,19 +163,16 @@ export function deriveLayers(
   const luminance = new Uint8Array(length)
   const fixedCore = new Uint8Array(length)
   const detail = new Uint8Array(length)
-  const farLegPixels = new Uint8Array(length)
-  const farLegShade = new Uint8Array(length)
   const farParts = spec.parts.filter((part) => part.motion === 'leg' && part.id.startsWith('legFar'))
+  const farSeeds = new Uint8Array(length)
   for (const part of farParts) {
     const mask = partMasks[part.id]
-    for (let y = Math.ceil(part.pivot.y); y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const i = y * width + x
-        if (mask[i * 4 + 3]) farLegPixels[i] = 1
-      }
+    for (let y = Math.ceil(part.pivot.y); y < height; y += 1) for (let x = 0; x < width; x += 1) {
+      const i = y * width + x
+      if (mask[i * 4 + 3]) farSeeds[i] = 1
     }
   }
-  const farLegHistogram = new Uint32Array(256)
+  const farHistogram = new Uint32Array(256)
   for (let i = 0; i < length; i += 1) {
     const p = i * 4
     const a = source[p + 3]
@@ -171,30 +190,103 @@ export function deriveLayers(
       detailHistogram[l] += 1
     } else {
       histogram[l] += 1
-      if (farLegPixels[i]) farLegHistogram[l] += 1
+      if (farSeeds[i]) farHistogram[l] += 1
     }
   }
   const detailRef = median(detailHistogram, 220)
   const ref = median(histogram, 112)
-  const farLegRef = median(farLegHistogram, ref)
-  const farLegMinimum = Math.max(0, Math.floor(farLegRef * 0.82))
-  const farLegMaximum = Math.min(255, Math.ceil(farLegRef * 1.18))
-  const queue = new Int32Array(length)
-  const visited = new Uint8Array(length)
+  const farRef = median(farHistogram, ref)
+  const farMinimum = Math.max(0, Math.floor(farRef * 0.82))
+  const farMaximum = Math.min(255, Math.ceil(farRef * 1.18))
+  const legacyFarShade = new Uint8Array(length)
+  const legacyQueue = new Int32Array(length)
+  const legacyVisited = new Uint8Array(length)
   for (const part of farParts) {
     const mask = partMasks[part.id]
     const minY = Math.max(0, Math.floor(part.pivot.y - 160))
-    visited.fill(0)
+    legacyVisited.fill(0)
     let head = 0
     let tail = 0
-    for (let y = Math.ceil(part.pivot.y); y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const i = y * width + x
-        if (!farLegPixels[i] || !mask[i * 4 + 3] || fixedCore[i]
-          || luminance[i] < farLegMinimum || luminance[i] > farLegMaximum) continue
-        visited[i] = 1
-        queue[tail++] = i
+    for (let y = Math.ceil(part.pivot.y); y < height; y += 1) for (let x = 0; x < width; x += 1) {
+      const i = y * width + x
+      if (!farSeeds[i] || !mask[i * 4 + 3] || fixedCore[i]
+        || luminance[i] < farMinimum || luminance[i] > farMaximum) continue
+      legacyVisited[i] = 1
+      legacyQueue[tail++] = i
+    }
+    while (head < tail) {
+      const i = legacyQueue[head++]
+      const x = i % width
+      const y = Math.floor(i / width)
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= width || ny < minY || ny >= height) continue
+        const next = ny * width + nx
+        if (legacyVisited[next] || source[next * 4 + 3] < 8 || fixedCore[next]
+          || luminance[next] < farMinimum || luminance[next] > farMaximum) continue
+        legacyVisited[next] = 1
+        legacyQueue[tail++] = next
       }
+    }
+    for (let i = 0; i < tail; i += 1) legacyFarShade[legacyQueue[i]] = 1
+  }
+
+  const flatAreas: FlatArea[] = []
+  const addFlatArea = (
+    partMask: Uint8ClampedArray | undefined,
+    regionMask: Uint8Array | undefined,
+    allowMaskEscape: boolean,
+    seedY: number,
+    minY: number,
+  ) => {
+    const areaHistogram = new Uint32Array(256)
+    for (let y = seedY; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+      const i = y * width + x
+      if ((partMask && !partMask[i * 4 + 3]) || (regionMask && !regionMask[i])
+        || source[i * 4 + 3] < 8 || fixedCore[i] || detail[i]) continue
+      areaHistogram[luminance[i]] += 1
+    }
+    const reference = median(areaHistogram, ref)
+    flatAreas.push({
+      partMask,
+      regionMask,
+      allowMaskEscape,
+      seedY,
+      minY,
+      minimum: Math.max(0, Math.floor(reference * 0.82)),
+      maximum: Math.min(255, Math.ceil(reference * 1.18)),
+    })
+  }
+  for (const part of spec.parts) {
+    if (part.motion !== 'leg') continue
+    addFlatArea(
+      partMasks[part.id],
+      undefined,
+      part.id.startsWith('legFar'),
+      Math.ceil(part.pivot.y),
+      Math.max(0, Math.floor(part.pivot.y - 160)),
+    )
+  }
+  for (const region of spec.flatRegions ?? []) {
+    addFlatArea(undefined, makeRegionMask(width, height, region), false, 0, 0)
+  }
+
+  const claimedMask = new Uint8Array(length)
+  const flatAreaMask = new Uint8Array(length)
+  const queue = new Int32Array(length)
+  for (const area of flatAreas) {
+    let head = 0
+    let tail = 0
+    for (let y = area.seedY; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+      const i = y * width + x
+      if ((area.partMask && !area.partMask[i * 4 + 3])
+        || (area.regionMask && !area.regionMask[i]) || claimedMask[i] || fixedCore[i]
+        || source[i * 4 + 3] < 8 || luminance[i] < area.minimum || luminance[i] > area.maximum) continue
+      claimedMask[i] = 1
+      flatAreaMask[i] = 1
+      queue[tail++] = i
     }
     while (head < tail) {
       const i = queue[head++]
@@ -204,15 +296,17 @@ export function deriveLayers(
         if (!dx && !dy) continue
         const nx = x + dx
         const ny = y + dy
-        if (nx < 0 || nx >= width || ny < minY || ny >= height) continue
+        if (nx < 0 || nx >= width || ny < area.minY || ny >= height) continue
         const next = ny * width + nx
-        if (visited[next] || source[next * 4 + 3] < 8 || fixedCore[next]
-          || luminance[next] < farLegMinimum || luminance[next] > farLegMaximum) continue
-        visited[next] = 1
+        if (claimedMask[next] || (area.regionMask && !area.regionMask[next])
+          || (area.partMask && !area.allowMaskEscape && !area.partMask[next * 4 + 3])
+          || source[next * 4 + 3] < 8 || fixedCore[next]
+          || luminance[next] < area.minimum || luminance[next] > area.maximum) continue
+        claimedMask[next] = 1
+        if (area.regionMask || area.partMask![next * 4 + 3]) flatAreaMask[next] = 1
         queue[tail++] = next
       }
     }
-    for (let i = 0; i < tail; i += 1) farLegShade[queue[i]] = 1
   }
 
   const fixed = new Uint8ClampedArray(source.length)
@@ -241,9 +335,10 @@ export function deriveLayers(
       target[p] = target[p + 1] = target[p + 2] = luminance[i]
       target[p + 3] = a
     } else {
-      const pixelRef = detail[i] ? detailRef : farLegShade[i] ? farLegRef : ref
+      const pixelRef = detail[i] ? detailRef : legacyFarShade[i] ? farRef : ref
       const ratio = Math.min(1, luminance[i] / Math.max(1, pixelRef))
-      target[p] = target[p + 1] = target[p + 2] = Math.round(ratio * 255)
+      const shadeValue = flatAreaMask[i] && !detail[i] ? 255 : Math.round(ratio * 255)
+      target[p] = target[p + 1] = target[p + 2] = shadeValue
       target[p + 3] = a
       const highlight = detail[i] ? 0 : Math.max(0, (luminance[i] - ref) / Math.max(1, 255 - ref))
       light[p] = light[p + 1] = light[p + 2] = Math.round(highlight * 255)

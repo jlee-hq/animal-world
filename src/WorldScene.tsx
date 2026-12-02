@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getAnimal, getGeneratedAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
+import { setMotionPaused } from './motion'
 import { ForegroundFerns, SceneLife } from './SceneLife'
 import { useSkyWanderers } from './useSkyWanderers'
 import { useWanderers } from './useWanderers'
 
-const enteredCreations = new Set<string>()
 const IMAGE_WIDTH = 768
 const IMAGE_HEIGHT = 512
 const ANIMAL_WIDTH = 230
@@ -23,13 +23,45 @@ type Actor = {
   parts: Creation['parts']
 }
 
-function AnimalActor({ actor }: { actor: Actor }) {
+function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
   const animal = getAnimal(actor.animalId)
   const generated = getGeneratedAnimal(animal.id)
-  const entering = actor.created && actor.active && !enteredCreations.has(actor.id)
+  const [partsReady, setPartsReady] = useState(!actor.created)
+  const readyTimeoutRemaining = useRef(1500)
+
   useEffect(() => {
-    if (entering) enteredCreations.add(actor.id)
-  }, [actor.id, entering])
+    if (!actor.created) return
+    let active = true
+    const decoded = Promise.all(actor.parts.map((part) => {
+      const image = new Image()
+      image.src = part.image
+      if (typeof image.decode === 'function') return image.decode().then(() => undefined, () => undefined)
+      return new Promise<void>((resolve) => {
+        image.onload = () => resolve()
+        image.onerror = () => resolve()
+        if (image.complete) resolve()
+      })
+    }))
+    void decoded.then(() => {
+      if (active) setPartsReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [actor.created, actor.id, actor.parts])
+
+  useEffect(() => {
+    if (!actor.created || partsReady || paused) return
+    const started = performance.now()
+    const timeout = window.setTimeout(() => {
+      readyTimeoutRemaining.current = 0
+      setPartsReady(true)
+    }, readyTimeoutRemaining.current)
+    return () => {
+      window.clearTimeout(timeout)
+      readyTimeoutRemaining.current = Math.max(0, readyTimeoutRemaining.current - (performance.now() - started))
+    }
+  }, [actor.created, actor.id, actor.parts, partsReady, paused])
 
   const sky = animal.habitat === 'sky'
   const initialTransform = sky
@@ -43,16 +75,15 @@ function AnimalActor({ actor }: { actor: Actor }) {
       data-animal-id={actor.animalId}
       data-created={actor.created}
       data-dino-id={actor.id}
+      data-entrance-ready={actor.created ? partsReady : undefined}
       data-start-x={actor.startX}
       data-start-y={actor.startY}
       key={actor.id}
       transform={initialTransform}
     >
-      {!sky && <ellipse className="dino-shadow" cx={ANIMAL_WIDTH / 2} cy="2" rx="62" ry="8" />}
-      <g className={entering ? 'dino-entrance' : 'animal-entrance'}>
-        <g data-body-bob transform="translate(0 0)">
-          <svg x="0" y="0" width={ANIMAL_WIDTH} height={ANIMAL_HEIGHT} viewBox={`0 0 ${IMAGE_WIDTH} ${IMAGE_HEIGHT}`} overflow="visible">
-            {actor.parts.map((part) => {
+      <g data-body-bob transform="translate(0 0)">
+        <svg x="0" y="0" width={ANIMAL_WIDTH} height={ANIMAL_HEIGHT} viewBox={`0 0 ${IMAGE_WIDTH} ${IMAGE_HEIGHT}`} overflow="visible">
+          {actor.parts.map((part) => {
               const spec = generated.parts.find((candidate) => candidate.id === part.id)
               const rootPatchId = `wing-root-${actor.id}-${part.id}`
               const partMaskId = `animal-mask-${actor.id}-${part.id}`
@@ -141,6 +172,7 @@ function AnimalActor({ actor }: { actor: Actor }) {
                     data-phase={spec?.phase}
                     data-pivot={spec?.pivot ? `${spec.pivot.x},${spec.pivot.y}` : part.pivot ? `${part.pivot.x},${part.pivot.y}` : undefined}
                     data-walk-part={spec?.motion === 'leg' ? part.id : undefined}
+                    opacity={part.id === 'headRoar' ? 0 : undefined}
                     transform={part.pivot ? `rotate(0 ${part.pivot.x} ${part.pivot.y})` : undefined}
                     mask={part.mask ? `url(#${partMaskId})` : undefined}
                   >
@@ -156,14 +188,13 @@ function AnimalActor({ actor }: { actor: Actor }) {
                 </g>
               )
             })}
-          </svg>
-        </g>
+        </svg>
       </g>
     </g>
   )
 }
 
-export function WorldScene({ creations, ambient }: { creations: Creation[]; ambient: AmbientAnimal[] }) {
+export function WorldScene({ creations, ambient, paused }: { creations: Creation[]; ambient: AmbientAnimal[]; paused: boolean }) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const groundLayerRef = useRef<SVGGElement>(null)
   const skyLayerRef = useRef<SVGGElement>(null)
@@ -224,8 +255,19 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
     return () => preference.removeEventListener('change', update)
   }, [])
 
-  useWanderers(sceneRef, groundLayerRef, creationKey)
-  useSkyWanderers(sceneRef, skyLayerRef, creationKey)
+  useLayoutEffect(() => {
+    const svg = sceneRef.current?.querySelector('svg')
+    setMotionPaused(paused)
+    if (paused) svg?.pauseAnimations()
+    else svg?.unpauseAnimations()
+    return () => {
+      if (paused) setMotionPaused(false)
+      svg?.unpauseAnimations()
+    }
+  }, [paused])
+
+  useWanderers(sceneRef, groundLayerRef, creationKey, paused)
+  useSkyWanderers(sceneRef, skyLayerRef, creationKey, paused)
 
   return (
     <div className="world-scene" ref={sceneRef}>
@@ -239,10 +281,10 @@ export function WorldScene({ creations, ambient }: { creations: Creation[]; ambi
         <image href={`${import.meta.env.BASE_URL}scenes/dinosaur-valley.webp`} x="0" y="0" width="1000" height="560" preserveAspectRatio="xMinYMid slice" />
         <SceneLife />
         <g ref={skyLayerRef} className="sky-layer">
-          {skyActors.map((actor) => <AnimalActor actor={actor} key={actor.id} />)}
+          {skyActors.map((actor) => <AnimalActor actor={actor} paused={paused} key={actor.id} />)}
         </g>
         <g ref={groundLayerRef} className="dinos-layer">
-          {groundActors.map((actor) => <AnimalActor actor={actor} key={actor.id} />)}
+          {groundActors.map((actor) => <AnimalActor actor={actor} paused={paused} key={actor.id} />)}
         </g>
         <ForegroundFerns />
       </svg>

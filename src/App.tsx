@@ -6,6 +6,16 @@ import './App.css'
 
 type Screen = 'world' | 'picker' | 'color'
 
+interface FullscreenDocument extends Document {
+  webkitFullscreenEnabled?: boolean
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+
+interface FullscreenHTMLElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void
+}
+
 const palette = [
   { name: 'Sunshine', value: '#f5c94f' },
   { name: 'Coral', value: '#ed7963' },
@@ -34,12 +44,22 @@ function BackIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h12" /></svg>
 }
 
+function ExpandIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" /></svg>
+}
+
+function CollapseIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M9 21v-6H3m18 0h-6v6" /></svg>
+}
+
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M8 23c0-7 5-12 13-14l8-1-1 8c-1 8-6 13-13 13-4 0-7-2-7-6Z"/><path d="M9 29c4-6 9-10 16-14"/></svg></span>
 }
 
 function App() {
+  const fullscreenDocument = document as FullscreenDocument
   const [screen, setScreen] = useState<Screen>('world')
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement || fullscreenDocument.webkitFullscreenElement))
   const [color, setColor] = useState(palette[0].value)
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>('triceratops')
   const [creations, setCreations] = useState<Creation[]>([])
@@ -48,6 +68,7 @@ function App() {
   const ambient = useMemo(() => prepareAmbientAssets(!narrow), [narrow])
   const animal = getAnimal(selectedAnimalId)
   const ambientCount = ambient.filter((friend) => !narrow || friend.animalId !== 'trex').length
+  const canFullscreen = Boolean(document.fullscreenEnabled || fullscreenDocument.webkitFullscreenEnabled)
   const changeScreen = (next: Screen) => {
     if (next !== 'color') setEditorAssets(null)
     setScreen(next)
@@ -59,6 +80,18 @@ function App() {
     preference.addEventListener('change', update)
     return () => preference.removeEventListener('change', update)
   }, [])
+
+  useEffect(() => {
+    const updateFullscreen = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement || fullscreenDocument.webkitFullscreenElement))
+    }
+    document.addEventListener('fullscreenchange', updateFullscreen)
+    document.addEventListener('webkitfullscreenchange', updateFullscreen)
+    return () => {
+      document.removeEventListener('fullscreenchange', updateFullscreen)
+      document.removeEventListener('webkitfullscreenchange', updateFullscreen)
+    }
+  }, [fullscreenDocument])
 
   useEffect(() => {
     if (screen !== 'color') return
@@ -83,6 +116,20 @@ function App() {
     changeScreen('world')
   }
 
+  const toggleFullscreen = () => {
+    const activeFullscreenDocument = document as FullscreenDocument
+    if (document.fullscreenElement || activeFullscreenDocument.webkitFullscreenElement) {
+      const exitFullscreen = document.exitFullscreen?.bind(document)
+        ?? activeFullscreenDocument.webkitExitFullscreen?.bind(activeFullscreenDocument)
+      if (exitFullscreen) void Promise.resolve(exitFullscreen()).catch(() => {})
+      return
+    }
+
+    const root = document.documentElement as FullscreenHTMLElement
+    const enterFullscreen = root.requestFullscreen?.bind(root) ?? root.webkitRequestFullscreen?.bind(root)
+    if (enterFullscreen) void Promise.resolve(enterFullscreen()).catch(() => {})
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -91,11 +138,27 @@ function App() {
           <span>little wild</span>
         </button>
         <div className="topbar-center"><span className="status-dot" />Little Wild</div>
-        <div className="topbar-right"><span className="session-count">{creations.length} {creations.length === 1 ? 'friend' : 'friends'}</span></div>
+        <div className="topbar-right">
+          {canFullscreen && (
+            <button
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              className="fullscreen-button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              type="button"
+            >
+              {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
+            </button>
+          )}
+          <span className="session-count">{creations.length} {creations.length === 1 ? 'friend' : 'friends'}</span>
+        </div>
       </header>
 
-      {screen === 'world' && (
-        <section className="page world-page">
+      <section
+        aria-hidden={screen !== 'world'}
+        className={`page world-page${screen === 'world' ? '' : ' world-page-cached'}`}
+        data-paused={screen !== 'world'}
+      >
           <div className="world-intro">
             <div>
               <p className="eyebrow">A LITTLE WORLD TO WANDER</p>
@@ -109,13 +172,12 @@ function App() {
             </button>
           </div>
           <div className="scene-card">
-            <WorldScene creations={creations} ambient={ambient} />
+            <WorldScene creations={creations} ambient={ambient} paused={screen !== 'world'} />
             <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
           <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
         </div>
           <div className="world-note"><span className="note-leaf"><BrandMark /></span><p>Every animal you color gets to join the valley.</p><span className="note-stars" aria-hidden="true">✦ &nbsp; ✧</span></div>
-        </section>
-      )}
+      </section>
 
       {screen === 'picker' && (
         <section className="page picker-page">

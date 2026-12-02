@@ -1,5 +1,5 @@
-import { useLayoutEffect, type RefObject } from 'react'
-import { MOTION_PACE, MOTION_SWING } from './motion'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { motionTime, MOTION_PACE, MOTION_SWING } from './motion'
 
 const VIEW_WIDTH = 1000
 const VIEW_HEIGHT = 560
@@ -12,6 +12,7 @@ const SPACING = 0.9
 type Point = { x: number; y: number }
 type SkyBounds = { width: number; top: number; bottom: number }
 type Flyer = {
+  id: string
   element: SVGGElement
   body: SVGGElement | null
   wings: SVGGElement[]
@@ -27,7 +28,14 @@ type Flyer = {
   mode: 'flap' | 'glide'
   modeUntil: number
   active: boolean
+  created: boolean
+  entranceStarted: boolean
+  entering: boolean
+  pauseUntil: number
 }
+
+type FlyerState = Omit<Flyer, 'element' | 'body' | 'wings'>
+const savedFlyers = new Map<string, FlyerState>()
 
 function randomBetween(min: number, max: number) {
   return min + Math.random() * (max - min)
@@ -41,7 +49,15 @@ export function useSkyWanderers(
   sceneRef: RefObject<HTMLDivElement | null>,
   layerRef: RefObject<SVGGElement | null>,
   creationKey: string,
+  paused: boolean,
 ) {
+  const pausedRef = useRef(paused)
+  const loopRef = useRef<{ pause: () => void; resume: () => void } | null>(null)
+
+  useLayoutEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+
   useLayoutEffect(() => {
     const scene = sceneRef.current
     const layer = layerRef.current
@@ -62,16 +78,34 @@ export function useSkyWanderers(
     let visibleTop = initialBounds.top
     let visibleBottom = initialBounds.bottom
     const elements = Array.from(layer.querySelectorAll<SVGGElement>(':scope > .sky-instance'))
+    const restoredIds = new Set<string>()
     const flyers: Flyer[] = elements.map((element, index) => {
+      const id = element.dataset.dinoId ?? `flyer-${index}`
+      const created = element.dataset.created === 'true'
+      const saved = savedFlyers.get(id)
+      const body = element.querySelector<SVGGElement>('[data-body-bob]')
+      const wings = Array.from(element.querySelectorAll<SVGGElement>('[data-motion="wing"]'))
+      if (saved) {
+        restoredIds.add(id)
+        return {
+          ...saved,
+          element,
+          body,
+          wings,
+          active: element.dataset.active === 'true',
+          created,
+        }
+      }
       const baseScale = randomBetween(0.45, 0.75)
       const scale = baseScale * (visibleWidth < 600 ? 0.85 : 1)
       const yRange = Math.max(1, SKY_BOTTOM - SKY_TOP - ANIMAL_HEIGHT * scale)
       const y = SKY_TOP + ANIMAL_HEIGHT * scale / 2 + randomBetween(0, yRange)
-      const now = performance.now() / 1000
+      const now = motionTime()
       return {
+        id,
         element,
-        body: element.querySelector<SVGGElement>('[data-body-bob]'),
-        wings: Array.from(element.querySelectorAll<SVGGElement>('[data-motion="wing"]')),
+        body,
+        wings,
         x: visibleWidth * (index + 1) / (elements.length + 1),
         y,
         targetX: visibleWidth * (index + 1) / (elements.length + 1),
@@ -84,6 +118,10 @@ export function useSkyWanderers(
         mode: 'flap',
         modeUntil: now + randomBetween(2.2, 4),
         active: element.dataset.active === 'true',
+        created,
+        entranceStarted: !created,
+        entering: false,
+        pauseUntil: created ? Number.POSITIVE_INFINITY : 0,
       }
     })
 
@@ -127,7 +165,7 @@ export function useSkyWanderers(
       return best
     }
 
-    const ambient = flyers.filter((flyer) => flyer.element.dataset.created !== 'true')
+    const ambient = flyers.filter((flyer) => !flyer.created && !restoredIds.has(flyer.id))
     ambient.forEach((flyer, index) => {
       const horizontal = xBounds(flyer.scale, visibleWidth)
       flyer.x = horizontal.left + (index + 1) / (ambient.length + 1) * (horizontal.right - horizontal.left)
@@ -136,12 +174,15 @@ export function useSkyWanderers(
       flyer.targetY = flyer.y
     })
     for (const flyer of flyers) {
-      if (flyer.element.dataset.created !== 'true') continue
+      if (!flyer.created || restoredIds.has(flyer.id)) continue
       const target = pickTarget(flyer, visibleWidth)
       flyer.targetX = target.x
       flyer.targetY = target.y
-      flyer.x = target.x
       flyer.y = target.y
+      flyer.x = visibleWidth + ANIMAL_WIDTH * flyer.scale / 2 + 1
+      flyer.facing = -1
+      flyer.entering = true
+      flyer.speed *= 1.3
     }
 
     const setTransform = (flyer: Flyer, now: number, bank = 0) => {
@@ -151,6 +192,8 @@ export function useSkyWanderers(
         'transform',
         `translate(${flyer.x.toFixed(2)} ${flyer.y.toFixed(2)}) scale(${(flyer.facing * flyer.scale).toFixed(3)} ${flyer.scale.toFixed(3)}) rotate(${bank.toFixed(2)} ${ANIMAL_WIDTH / 2} ${ANIMAL_HEIGHT / 2}) translate(${-ANIMAL_WIDTH / 2} ${-ANIMAL_HEIGHT / 2})`,
       )
+      if (flyer.created) setAttributeIfChanged(flyer.element, 'data-position-ready', 'true')
+      setAttributeIfChanged(flyer.element, 'data-entering', String(flyer.entering))
       if (flyer.body) setAttributeIfChanged(flyer.body, 'transform', `translate(0 ${bob.toFixed(2)})`)
       for (const wing of flyer.wings) {
         const pivot = wing.dataset.pivot?.split(',').map(Number) ?? []
@@ -170,7 +213,7 @@ export function useSkyWanderers(
       }
     }
     const spreadOnNarrowView = (width: number) => {
-      const sorted = [...flyers].sort((a, b) => a.scale - b.scale)
+      const sorted = flyers.filter((flyer) => !flyer.entering).sort((a, b) => a.scale - b.scale)
       if (width >= 600 || !sorted.length) return
       sorted.forEach((flyer, index) => {
         const fraction = sorted.length > 1 ? index / (sorted.length - 1) : 0.5
@@ -189,8 +232,8 @@ export function useSkyWanderers(
       }
       sortByDepth()
     }
-    const now = performance.now() / 1000
-    spreadOnNarrowView(visibleWidth)
+    const now = motionTime()
+    if (flyers.some((flyer) => !flyer.created && !restoredIds.has(flyer.id))) spreadOnNarrowView(visibleWidth)
     for (const flyer of flyers) {
       setTransform(flyer, now)
     }
@@ -198,8 +241,19 @@ export function useSkyWanderers(
 
     let lastTime = 0
     let frame = 0
+    let running = false
+    let disposed = false
+    let layoutDirty = false
+    const observedRect = scene.getBoundingClientRect()
+    let observedWidth = observedRect.width
+    let observedHeight = observedRect.height
     const tick = (timestamp: number) => {
-      const now = timestamp / 1000
+      frame = 0
+      if (pausedRef.current || disposed) {
+        stopLoop()
+        return
+      }
+      const now = motionTime(timestamp)
       const dt = lastTime ? Math.min(0.06, (timestamp - lastTime) / 1000) : 0
       lastTime = timestamp
       const currentBounds = bounds()
@@ -207,6 +261,44 @@ export function useSkyWanderers(
       visibleTop = currentBounds.top
       visibleBottom = currentBounds.bottom
       for (const flyer of flyers) {
+        if (flyer.created && !flyer.entranceStarted) {
+          if (flyer.element.dataset.positionReady === 'true' && flyer.element.dataset.entranceReady === 'true') {
+            flyer.entranceStarted = true
+            flyer.mode = 'flap'
+            flyer.modeUntil = now + randomBetween(2.2, 4)
+          }
+          setTransform(flyer, now)
+          continue
+        }
+        if (flyer.entering) {
+          if (now >= flyer.modeUntil) {
+            flyer.mode = flyer.mode === 'flap' ? 'glide' : 'flap'
+            flyer.modeUntil = now + (flyer.mode === 'flap' ? randomBetween(2.2, 4) : randomBetween(1.5, 4))
+          }
+          const dx = flyer.targetX - flyer.x
+          const dy = flyer.targetY - flyer.y
+          const distance = Math.hypot(dx, dy)
+          const step = flyer.speed * MOTION_PACE * dt
+          if (distance < 4 || step >= distance) {
+            flyer.x = flyer.targetX
+            flyer.y = flyer.targetY
+            flyer.entering = false
+            flyer.speed /= 1.3
+            flyer.pauseUntil = now + 1
+            flyer.modeUntil = now + randomBetween(2.2, 4)
+          } else {
+            flyer.x += dx / distance * step
+            flyer.y += dy / distance * step
+          }
+          flyer.facing = -1
+          const verticalDirection = dy / Math.max(1, distance)
+          setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6 * MOTION_SWING)))
+          continue
+        }
+        if (flyer.created && now < flyer.pauseUntil) {
+          setTransform(flyer, now)
+          continue
+        }
         if (!flyer.active) continue
         const horizontal = xBounds(flyer.scale, visibleWidth)
         if (flyer.x < horizontal.left || flyer.x > horizontal.right) {
@@ -251,34 +343,89 @@ export function useSkyWanderers(
         const verticalDirection = dy / Math.max(1, distance)
         setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6 * MOTION_SWING)))
       }
-      frame = requestAnimationFrame(tick)
+      if (pausedRef.current || disposed) stopLoop()
+      else frame = requestAnimationFrame(tick)
     }
-    const observer = new ResizeObserver(() => {
+    const applyLayout = () => {
+      const rect = scene.getBoundingClientRect()
+      observedWidth = rect.width
+      observedHeight = rect.height
       const currentBounds = bounds()
       visibleWidth = currentBounds.width
       visibleTop = currentBounds.top
       visibleBottom = currentBounds.bottom
-      for (const flyer of flyers) flyer.scale = flyer.baseScale * (visibleWidth < 600 ? 0.85 : 1)
+      for (const flyer of flyers) {
+        if (!flyer.entering) flyer.scale = flyer.baseScale * (visibleWidth < 600 ? 0.85 : 1)
+      }
       if (visibleWidth < 600) {
         spreadOnNarrowView(visibleWidth)
-        for (const flyer of flyers) setTransform(flyer, performance.now() / 1000)
+        for (const flyer of flyers) setTransform(flyer, motionTime())
+        layoutDirty = false
         return
       }
       for (const flyer of flyers) {
+        if (flyer.entering) {
+          setTransform(flyer, motionTime())
+          continue
+        }
         const horizontal = xBounds(flyer.scale, visibleWidth)
         flyer.x = Math.min(horizontal.right, Math.max(horizontal.left, flyer.x))
         const target = pickTarget(flyer, visibleWidth)
         flyer.targetX = target.x
         flyer.targetY = target.y
-        setTransform(flyer, performance.now() / 1000)
+        setTransform(flyer, motionTime())
       }
+      layoutDirty = false
+    }
+    const observer = new ResizeObserver(() => {
+      const rect = scene.getBoundingClientRect()
+      if (Math.abs(rect.width - observedWidth) < 0.5 && Math.abs(rect.height - observedHeight) < 0.5) return
+      observedWidth = rect.width
+      observedHeight = rect.height
+      if (pausedRef.current) {
+        layoutDirty = true
+        return
+      }
+      applyLayout()
     })
     observer.observe(scene)
-    frame = requestAnimationFrame(tick)
+
+    const stopLoop = () => {
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      running = false
+      lastTime = 0
+    }
+    const startLoop = () => {
+      if (running || pausedRef.current || disposed) return
+      const rect = scene.getBoundingClientRect()
+      if (layoutDirty || Math.abs(rect.width - observedWidth) >= 0.5 || Math.abs(rect.height - observedHeight) >= 0.5) {
+        applyLayout()
+      }
+      running = true
+      lastTime = 0
+      frame = requestAnimationFrame(tick)
+    }
+    loopRef.current = { pause: stopLoop, resume: startLoop }
+    if (!pausedRef.current) startLoop()
 
     return () => {
-      cancelAnimationFrame(frame)
+      disposed = true
+      stopLoop()
       observer.disconnect()
+      loopRef.current = null
+      for (const flyer of flyers) {
+        const state = { ...flyer } as Partial<Flyer>
+        delete state.element
+        delete state.body
+        delete state.wings
+        savedFlyers.set(flyer.id, state as FlyerState)
+      }
     }
   }, [creationKey, layerRef, sceneRef])
+
+  useLayoutEffect(() => {
+    if (paused) loopRef.current?.pause()
+    else loopRef.current?.resume()
+  }, [paused])
 }

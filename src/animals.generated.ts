@@ -5,6 +5,7 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
     "thumb": "thumb.webp",
@@ -92,6 +93,7 @@ export const GENERATED_ANIMALS = {
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
@@ -107,6 +109,7 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
     "thumb": "thumb.webp",
@@ -194,6 +197,7 @@ export const GENERATED_ANIMALS = {
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
@@ -209,6 +213,7 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
     "thumb": "thumb.webp",
@@ -296,6 +301,7 @@ export const GENERATED_ANIMALS = {
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
@@ -311,6 +317,7 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
     "thumb": "thumb.webp",
@@ -320,13 +327,13 @@ export const GENERATED_ANIMALS = {
         "file": "mask-legFar.webp",
         "bbox": [
           242,
-          321,
-          146,
-          145
+          336,
+          97,
+          130
         ],
         "pivot": {
-          "x": 343.75,
-          "y": 335
+          "x": 310,
+          "y": 350
         },
         "motion": "leg",
         "phase": 0,
@@ -364,6 +371,7 @@ export const GENERATED_ANIMALS = {
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
@@ -377,8 +385,13 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
+    "roarOriginal": "roar-original.webp",
+    "roarFixed": "roar-fixed.webp",
+    "roarShade": "roar-shade.webp",
+    "roarLight": "roar-light.webp",
     "thumb": "thumb.webp",
     "parts": [
       {
@@ -386,13 +399,13 @@ export const GENERATED_ANIMALS = {
         "file": "mask-legFar.webp",
         "bbox": [
           214,
-          331,
-          177,
-          139
+          306,
+          108,
+          164
         ],
         "pivot": {
-          "x": 326,
-          "y": 345
+          "x": 283,
+          "y": 331
         },
         "motion": "leg",
         "phase": 0,
@@ -420,22 +433,51 @@ export const GENERATED_ANIMALS = {
         "file": "mask-body.webp",
         "bbox": [
           11,
-          42,
-          746,
-          415
+          49,
+          733,
+          408
         ],
         "layer": "body"
+      },
+      {
+        "id": "head",
+        "file": "mask-head.webp",
+        "bbox": [
+          480,
+          42,
+          277,
+          243
+        ],
+        "layer": "front"
+      },
+      {
+        "id": "headRoar",
+        "file": "mask-headRoar.webp",
+        "bbox": [
+          480,
+          40,
+          277,
+          245
+        ],
+        "layer": "front"
       }
     ],
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
+      "roar-original.webp",
+      "roar-fixed.webp",
+      "roar-shade.webp",
+      "roar-light.webp",
       "mask-legFar.webp",
       "mask-legNear.webp",
-      "mask-body.webp"
+      "mask-body.webp",
+      "mask-head.webp",
+      "mask-headRoar.webp"
     ]
   },
   "pteranodon": {
@@ -443,6 +485,7 @@ export const GENERATED_ANIMALS = {
     "height": 512,
     "original": "original.webp",
     "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
     "shade": "shade.webp",
     "light": "light.webp",
     "thumb": "thumb.webp",
@@ -497,6 +540,7 @@ export const GENERATED_ANIMALS = {
     "files": [
       "original.webp",
       "fixed.webp",
+      "fixed-hd.webp",
       "shade.webp",
       "light.webp",
       "thumb.webp",
@@ -511,6 +555,7 @@ export const GENERATED_ANIMALS = {
 export const GENERATED_ANIMAL_FILES = [
   "animals/triceratops/original.webp",
   "animals/triceratops/fixed.webp",
+  "animals/triceratops/fixed-hd.webp",
   "animals/triceratops/shade.webp",
   "animals/triceratops/light.webp",
   "animals/triceratops/thumb.webp",
@@ -521,6 +566,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/triceratops/mask-body.webp",
   "animals/stegosaurus/original.webp",
   "animals/stegosaurus/fixed.webp",
+  "animals/stegosaurus/fixed-hd.webp",
   "animals/stegosaurus/shade.webp",
   "animals/stegosaurus/light.webp",
   "animals/stegosaurus/thumb.webp",
@@ -531,6 +577,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/stegosaurus/mask-body.webp",
   "animals/brachiosaurus/original.webp",
   "animals/brachiosaurus/fixed.webp",
+  "animals/brachiosaurus/fixed-hd.webp",
   "animals/brachiosaurus/shade.webp",
   "animals/brachiosaurus/light.webp",
   "animals/brachiosaurus/thumb.webp",
@@ -541,6 +588,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/brachiosaurus/mask-body.webp",
   "animals/velociraptor/original.webp",
   "animals/velociraptor/fixed.webp",
+  "animals/velociraptor/fixed-hd.webp",
   "animals/velociraptor/shade.webp",
   "animals/velociraptor/light.webp",
   "animals/velociraptor/thumb.webp",
@@ -549,14 +597,22 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/velociraptor/mask-body.webp",
   "animals/trex/original.webp",
   "animals/trex/fixed.webp",
+  "animals/trex/fixed-hd.webp",
   "animals/trex/shade.webp",
   "animals/trex/light.webp",
   "animals/trex/thumb.webp",
+  "animals/trex/roar-original.webp",
+  "animals/trex/roar-fixed.webp",
+  "animals/trex/roar-shade.webp",
+  "animals/trex/roar-light.webp",
   "animals/trex/mask-legFar.webp",
   "animals/trex/mask-legNear.webp",
   "animals/trex/mask-body.webp",
+  "animals/trex/mask-head.webp",
+  "animals/trex/mask-headRoar.webp",
   "animals/pteranodon/original.webp",
   "animals/pteranodon/fixed.webp",
+  "animals/pteranodon/fixed-hd.webp",
   "animals/pteranodon/shade.webp",
   "animals/pteranodon/light.webp",
   "animals/pteranodon/thumb.webp",

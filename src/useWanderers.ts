@@ -1,5 +1,5 @@
-import { useLayoutEffect, type RefObject } from 'react'
-import { MOTION_PACE, MOTION_SWING } from './motion'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { motionTime, LEG_SWING, MOTION_PACE } from './motion'
 
 const VIEW_WIDTH = 1000
 const VIEW_HEIGHT = 560
@@ -16,8 +16,11 @@ const LANE_TOLERANCE = 60
 type Position = { x: number; y: number }
 type Bounds = { left: number; right: number }
 type Wanderer = {
+  id: string
   element: SVGGElement
   body: SVGGElement | null
+  head: SVGGElement | null
+  headRoar: SVGGElement | null
   legs: Map<string, SVGGElement>
   x: number
   y: number
@@ -30,6 +33,9 @@ type Wanderer = {
   walkPhase: number
   legAngle: number
   active: boolean
+  created: boolean
+  entranceStarted: boolean
+  entering: boolean
   startX: number
   startY: number
   speciesScale: number
@@ -37,7 +43,14 @@ type Wanderer = {
   biped: boolean
   legAmplitude: number
   legLength: number
+  roarOpacity: number
+  roarStart: number | null
+  roarNext: number
+  roarResumeWalk: boolean
 }
+
+type WandererState = Omit<Wanderer, 'element' | 'body' | 'head' | 'headRoar' | 'legs'>
+const savedWanderers = new Map<string, WandererState>()
 
 function randomBetween(min: number, max: number) {
   return min + Math.random() * Math.max(0, max - min)
@@ -51,7 +64,15 @@ export function useWanderers(
   sceneRef: RefObject<HTMLDivElement | null>,
   layerRef: RefObject<SVGGElement | null>,
   creationKey: string,
+  paused: boolean,
 ) {
+  const pausedRef = useRef(paused)
+  const loopRef = useRef<{ pause: () => void; resume: () => void } | null>(null)
+
+  useLayoutEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+
   useLayoutEffect(() => {
     const scene = sceneRef.current
     const layer = layerRef.current
@@ -92,15 +113,20 @@ export function useWanderers(
 
     const elements = Array.from(layer.querySelectorAll<SVGGElement>(':scope > .dino-instance'))
     const ambientElements = elements.filter((element) => element.dataset.created !== 'true')
+    const restoredIds = new Set<string>()
     const wanderers: Wanderer[] = elements.map((element, index) => {
+      const id = element.dataset.dinoId ?? `dino-${index}`
       const startX = Number(element.dataset.startX) || 500
       const startY = Number(element.dataset.startY) || 450
-      const id = element.dataset.animalId ?? 'triceratops'
-      const size = speciesScale(id)
+      const animalId = element.dataset.animalId ?? 'triceratops'
+      const size = speciesScale(animalId)
       const { left, right } = safeX(startY, bounds, size)
-      const now = performance.now() / 1000
+      const now = motionTime()
       const created = element.dataset.created === 'true'
       const start = { x: Math.min(right, Math.max(left, startX)), y: startY }
+      const body = element.querySelector<SVGGElement>('[data-body-bob]')
+      const head = element.querySelector<SVGGElement>('[data-part-id="head"]')
+      const headRoar = element.querySelector<SVGGElement>('[data-part-id="headRoar"]')
       const legs = new Map(
         Array.from(element.querySelectorAll<SVGGElement>('[data-walk-part]')).map((leg) => [
           leg.dataset.walkPart ?? '',
@@ -111,28 +137,54 @@ export function useWanderers(
       let averagePivotY = 0
       for (const pivotY of pivotYs) averagePivotY += pivotY
       if (pivotYs.length) averagePivotY /= pivotYs.length
+      const saved = savedWanderers.get(id)
+      if (saved) {
+        restoredIds.add(id)
+        return {
+          ...saved,
+          element,
+          body,
+          head,
+          headRoar,
+          legs,
+          active: element.dataset.active === 'true',
+          created,
+          startX,
+          startY,
+        }
+      }
       return {
+        id,
         element,
-        body: element.querySelector<SVGGElement>('[data-body-bob]'),
+        body,
+        head,
+        headRoar,
         legs,
-        x: created ? randomBetween(left, right) : start.x,
-        y: created ? randomBetween(MIN_GROUND + 8, MAX_GROUND - 4) : startY,
+        x: start.x,
+        y: startY,
         targetX: start.x,
         targetY: startY,
-        speed: randomBetween(25, 45) * speciesSpeed(id),
+        speed: randomBetween(25, 45) * speciesSpeed(animalId),
         mode: 'pause',
-        pauseUntil: now + randomBetween(0.3, 1.2) + index * 0.08,
+        pauseUntil: created ? Number.POSITIVE_INFINITY : now + randomBetween(0.3, 1.2) + index * 0.08,
         facing: 1,
         walkPhase: Math.random() * Math.PI * 2,
         legAngle: 0,
         active: element.dataset.active === 'true',
+        created,
+        entranceStarted: !created,
+        entering: false,
         startX,
         startY,
         speciesScale: size,
-        speedScale: speciesSpeed(id),
-        biped: isBiped(id),
-        legAmplitude: speciesLegAmplitude(id),
+        speedScale: speciesSpeed(animalId),
+        biped: isBiped(animalId),
+        legAmplitude: speciesLegAmplitude(animalId),
         legLength: pivotYs.length ? IMAGE_HEIGHT - averagePivotY : 150,
+        roarOpacity: 0,
+        roarStart: null,
+        roarNext: randomBetween(12, 20),
+        roarResumeWalk: false,
       }
     })
 
@@ -182,7 +234,7 @@ export function useWanderers(
     const ambientCount = ambientElements.length
     let ambientIndex = 0
     for (const wanderer of wanderers) {
-      if (wanderer.element.dataset.created === 'true') continue
+      if (wanderer.created || restoredIds.has(wanderer.id)) continue
       const index = ambientIndex++
       wanderer.y = visibleWidth < 600
         ? [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80][index % 3]
@@ -195,13 +247,17 @@ export function useWanderers(
     }
 
     for (const wanderer of wanderers) {
-      if (wanderer.element.dataset.created !== 'true') continue
+      if (!wanderer.created || restoredIds.has(wanderer.id)) continue
       const position = pickPosition(wanderer, bounds)
       wanderer.y = position.y
-      wanderer.x = position.x
       wanderer.targetX = position.x
       wanderer.targetY = position.y
+      wanderer.x = bounds.visibleWidth + scaledWidth(position.y, wanderer.speciesScale) / 2 + 1
+      wanderer.facing = -1
+      wanderer.entering = true
+      wanderer.speed *= 1.3
       wanderer.mode = 'pause'
+      wanderer.pauseUntil = Number.POSITIVE_INFINITY
     }
 
     const setTransform = (wanderer: Wanderer, angle = 0, bob = 0) => {
@@ -211,20 +267,28 @@ export function useWanderers(
         'transform',
         `translate(${wanderer.x.toFixed(2)} ${wanderer.y.toFixed(2)}) scale(${(wanderer.facing * scale).toFixed(3)} ${scale.toFixed(3)}) translate(${-DINO_WIDTH / 2} ${-DINO_HEIGHT})`,
       )
+      if (wanderer.created) setAttributeIfChanged(wanderer.element, 'data-position-ready', 'true')
+      setAttributeIfChanged(wanderer.element, 'data-entering', String(wanderer.entering))
+      setAttributeIfChanged(wanderer.element, 'data-wander-mode', wanderer.mode)
+      setAttributeIfChanged(wanderer.element, 'data-roaring', String(wanderer.roarStart !== null))
       if (wanderer.body) setAttributeIfChanged(wanderer.body, 'transform', `translate(0 ${bob.toFixed(2)})`)
       for (const leg of wanderer.legs.values()) {
         const pivot = leg.dataset.pivot?.split(',').map(Number) ?? []
         if (pivot.length !== 2) continue
         const phase = Number(leg.dataset.phase) || 0
-        setAttributeIfChanged(leg, 'transform', `rotate(${(angle * Math.cos(phase)).toFixed(2)} ${pivot[0]} ${pivot[1]})`)
+        const swing = angle * Math.cos(phase)
+        setAttributeIfChanged(leg, 'transform', `rotate(${swing.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
       }
+      if (wanderer.head) setAttributeIfChanged(wanderer.head, 'opacity', (1 - wanderer.roarOpacity).toFixed(3))
+      if (wanderer.headRoar) setAttributeIfChanged(wanderer.headRoar, 'opacity', wanderer.roarOpacity.toFixed(3))
+      setAttributeIfChanged(wanderer.element, 'data-roar-opacity', wanderer.roarOpacity.toFixed(3))
     }
 
     const spreadOnPhone = (currentBounds: Bounds & { visibleWidth: number }) => {
       if (currentBounds.visibleWidth >= 600) return
       const lanes = [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80, MAX_GROUND - 2]
       const groups = new Map<number, Wanderer[]>()
-      wanderers.forEach((wanderer, index) => {
+      wanderers.filter((wanderer) => !wanderer.entering).forEach((wanderer, index) => {
         const y = lanes[index % lanes.length]
         const group = groups.get(y) ?? []
         group.push(wanderer)
@@ -238,7 +302,7 @@ export function useWanderers(
           wanderer.targetX = wanderer.x
           wanderer.targetY = y
           wanderer.mode = 'pause'
-          wanderer.pauseUntil = performance.now() / 1000 + 1
+          wanderer.pauseUntil = motionTime() + 1
         })
       }
     }
@@ -264,39 +328,101 @@ export function useWanderers(
       && Math.abs(wanderer.x - other.x) < preferredGap(wanderer.y, other.y, wanderer.speciesScale, other.speciesScale),
     )
 
-    spreadOnPhone(bounds)
+    if (wanderers.some((wanderer) => !wanderer.created && !restoredIds.has(wanderer.id))) spreadOnPhone(bounds)
     for (const wanderer of wanderers) setTransform(wanderer)
 
     let previousTime = 0
+    let previousMotionTime = 0
     let frame = 0
+    let running = false
+    let disposed = false
+    let layoutDirty = false
     let previousOrder = ''
+    const observedRect = scene.getBoundingClientRect()
+    let observedWidth = observedRect.width
+    let observedHeight = observedRect.height
 
     const tick = (timestamp: number) => {
-      const now = timestamp / 1000
+      frame = 0
+      if (pausedRef.current || disposed) {
+        stopLoop()
+        return
+      }
+      const now = motionTime(timestamp)
       const dt = previousTime ? Math.min(0.06, (timestamp - previousTime) / 1000) : 0
       previousTime = timestamp
+      const motionDelta = previousMotionTime ? Math.max(0, now - previousMotionTime) : 0
+      previousMotionTime = now
       const currentBounds = visibleBounds()
       visibleWidth = currentBounds.visibleWidth
 
       for (const wanderer of wanderers) {
+        if (wanderer.created && !wanderer.entranceStarted) {
+          if (wanderer.element.dataset.positionReady === 'true' && wanderer.element.dataset.entranceReady === 'true') {
+            wanderer.entranceStarted = true
+            wanderer.mode = 'walk'
+          }
+          setTransform(wanderer)
+          continue
+        }
+        if (wanderer.entering) {
+          const dx = wanderer.targetX - wanderer.x
+          const dy = wanderer.targetY - wanderer.y
+          const distance = Math.hypot(dx, dy)
+          const step = wanderer.speed * MOTION_PACE * dt
+          if (distance < 1.2 || step >= distance) {
+            wanderer.x = wanderer.targetX
+            wanderer.y = wanderer.targetY
+            wanderer.entering = false
+            wanderer.speed /= 1.3
+            wanderer.mode = 'pause'
+            wanderer.pauseUntil = now + 1
+          } else {
+            wanderer.x += dx / distance * step
+            wanderer.y += dy / distance * step
+            wanderer.facing = Math.sign(dx) || wanderer.facing
+          }
+          const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
+          wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
+          wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
+          const bob = -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+          setTransform(wanderer, wanderer.legAngle, bob)
+          continue
+        }
+        if (wanderer.created && now < wanderer.pauseUntil) {
+          wanderer.legAngle += (0 - wanderer.legAngle) * Math.min(1, dt * 8)
+          const bob = -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+          setTransform(wanderer, wanderer.legAngle, bob)
+          continue
+        }
         if (!wanderer.active) continue
-        if (wanderer.mode === 'pause' && hasNearbyNeighbor(wanderer)) {
+        const isTrex = wanderer.element.dataset.animalId === 'trex'
+        if (isTrex && !wanderer.entering && wanderer.roarStart === null) {
+          wanderer.roarNext -= motionDelta
+          if (wanderer.roarNext <= 0) {
+            wanderer.roarResumeWalk = wanderer.mode === 'walk'
+            wanderer.roarStart = now
+            wanderer.mode = 'pause'
+          }
+        }
+        const roaring = isTrex && wanderer.roarStart !== null && !wanderer.entering
+        if (!roaring && wanderer.mode === 'pause' && hasNearbyNeighbor(wanderer)) {
           chooseTarget(wanderer, currentBounds)
           wanderer.mode = 'walk'
           wanderer.speed = Math.min(wanderer.speed, 38 * wanderer.speedScale)
         }
         const { left, right } = safeX(wanderer.y, currentBounds, wanderer.speciesScale)
-        if (wanderer.x < left || wanderer.x > right) {
+        if (!roaring && (wanderer.x < left || wanderer.x > right)) {
           wanderer.x = Math.min(right, Math.max(left, wanderer.x))
           chooseTarget(wanderer, currentBounds)
         }
 
         let walking = false
-        if (wanderer.mode === 'pause' && now >= wanderer.pauseUntil) {
+        if (!roaring && wanderer.mode === 'pause' && now >= wanderer.pauseUntil) {
           chooseTarget(wanderer, currentBounds)
           wanderer.mode = 'walk'
         }
-        if (wanderer.mode === 'walk') {
+        if (!roaring && wanderer.mode === 'walk') {
           const dx = wanderer.targetX - wanderer.x
           const dy = wanderer.targetY - wanderer.y
           const distance = Math.hypot(dx, dy)
@@ -333,14 +459,36 @@ export function useWanderers(
         }
 
         const amplitude = wanderer.legAmplitude
+        let roarBob = 0
+        if (roaring) {
+          const elapsed = now - wanderer.roarStart!
+          if (elapsed < 0.09) {
+            wanderer.roarOpacity = elapsed / 0.09
+          } else if (elapsed < 1.09) {
+            wanderer.roarOpacity = 1
+            roarBob = -2
+          } else if (elapsed < 1.21) {
+            wanderer.roarOpacity = 1 - (elapsed - 1.09) / 0.12
+          } else {
+            wanderer.roarOpacity = 0
+            wanderer.roarStart = null
+            wanderer.roarNext = randomBetween(10.8, 18.7)
+            wanderer.walkPhase = Math.round(wanderer.walkPhase / Math.PI) * Math.PI
+            if (wanderer.roarResumeWalk) wanderer.mode = 'walk'
+            wanderer.roarResumeWalk = false
+          }
+        } else if (!isTrex || wanderer.entering) {
+          wanderer.roarOpacity = 0
+          wanderer.roarStart = null
+        }
         if (walking) {
           const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
           wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
-          wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * MOTION_SWING
+          wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * LEG_SWING
         }
         else wanderer.legAngle += (0 - wanderer.legAngle) * Math.min(1, dt * 8)
         const bob = -Math.abs(wanderer.legAngle / amplitude) * 3 * (wanderer.biped ? 1.4 : 1)
-        setTransform(wanderer, wanderer.legAngle, bob)
+        setTransform(wanderer, wanderer.legAngle, bob + roarBob)
       }
 
       for (let i = 0; i < wanderers.length; i += 1) for (let j = i + 1; j < wanderers.length; j += 1) {
@@ -348,7 +496,7 @@ export function useWanderers(
         if (Math.abs(a.y - b.y) > LANE_TOLERANCE) continue
         const gap = preferredGap(a.y, b.y, a.speciesScale, b.speciesScale)
         if (Math.abs(a.x - b.x) >= gap) continue
-        const candidates = [a, b].filter((actor) => actor.active)
+        const candidates = [a, b].filter((actor) => actor.active && !actor.entering && actor.roarStart === null)
           .map((actor) => {
             const other = actor === a ? b : a
             const direction = actor.x >= other.x ? 1 : -1
@@ -374,7 +522,7 @@ export function useWanderers(
           const legLength = Math.max(1, choice.actor.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(choice.actor.y, choice.actor.speciesScale))
           choice.actor.walkPhase += dt * choice.actor.speed * MOTION_PACE / legLength * 3.45
           const amplitude = choice.actor.legAmplitude
-          choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude * MOTION_SWING
+          choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude * LEG_SWING
           setTransform(choice.actor, choice.actor.legAngle, -Math.abs(choice.actor.legAngle / amplitude) * 3 * (choice.actor.biped ? 1.4 : 1))
           break
         }
@@ -388,27 +536,80 @@ export function useWanderers(
         sortByDepth()
         previousOrder = order
       }
-      frame = requestAnimationFrame(tick)
+      if (pausedRef.current || disposed) stopLoop()
+      else frame = requestAnimationFrame(tick)
     }
 
-    const observer = new ResizeObserver(() => {
+    const applyLayout = () => {
+      const rect = scene.getBoundingClientRect()
+      observedWidth = rect.width
+      observedHeight = rect.height
       const currentBounds = visibleBounds()
       visibleWidth = currentBounds.visibleWidth
       spreadOnPhone(currentBounds)
       for (const wanderer of wanderers) {
+        if (wanderer.entering) {
+          setTransform(wanderer)
+          continue
+        }
         const { left, right } = safeX(wanderer.y, currentBounds, wanderer.speciesScale)
         wanderer.x = Math.min(right, Math.max(left, wanderer.x))
         if (wanderer.active) chooseTarget(wanderer, currentBounds)
         setTransform(wanderer)
       }
+      layoutDirty = false
+    }
+    const observer = new ResizeObserver(() => {
+      const rect = scene.getBoundingClientRect()
+      if (Math.abs(rect.width - observedWidth) < 0.5 && Math.abs(rect.height - observedHeight) < 0.5) return
+      observedWidth = rect.width
+      observedHeight = rect.height
+      if (pausedRef.current) {
+        layoutDirty = true
+        return
+      }
+      applyLayout()
     })
     observer.observe(scene)
 
-    frame = requestAnimationFrame(tick)
+    const stopLoop = () => {
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      running = false
+      previousTime = 0
+    }
+    const startLoop = () => {
+      if (running || pausedRef.current || disposed) return
+      const rect = scene.getBoundingClientRect()
+      if (layoutDirty || Math.abs(rect.width - observedWidth) >= 0.5 || Math.abs(rect.height - observedHeight) >= 0.5) {
+        applyLayout()
+      }
+      running = true
+      previousTime = 0
+      frame = requestAnimationFrame(tick)
+    }
+    loopRef.current = { pause: stopLoop, resume: startLoop }
+    if (!pausedRef.current) startLoop()
 
     return () => {
-      cancelAnimationFrame(frame)
+      disposed = true
+      stopLoop()
       observer.disconnect()
+      loopRef.current = null
+      for (const wanderer of wanderers) {
+        const state = { ...wanderer } as Partial<Wanderer>
+        delete state.element
+        delete state.body
+        delete state.legs
+        delete state.head
+        delete state.headRoar
+        savedWanderers.set(wanderer.id, state as WandererState)
+      }
     }
   }, [creationKey, layerRef, sceneRef])
+
+  useLayoutEffect(() => {
+    if (paused) loopRef.current?.pause()
+    else loopRef.current?.resume()
+  }, [paused])
 }

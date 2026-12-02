@@ -1,10 +1,35 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { composeDerived, getAnimal, loadAnimal, splitAnimal, type DerivedAnimal, type RasterAnimal, type RasterPartImage } from './animals'
+import { composeDerived, getAnimal, loadAnimal, loadRoarLayers, splitAnimal, type DerivedAnimal, type RasterAnimal, type RasterPartImage } from './animals'
 
 type Point = { x: number; y: number }
 type Stroke = { color: string; points: Point[] }
+type ScaledLayerCache = {
+  derived: DerivedAnimal
+  width: number
+  height: number
+  original: HTMLCanvasElement
+  shade: HTMLCanvasElement
+  light: HTMLCanvasElement
+  outline: HTMLCanvasElement
+  outlineSource: CanvasImageSource | null
+}
 const WIDTH = 600
 const HEIGHT = 400
+
+function drawScaledLayer(image: CanvasImageSource, target: HTMLCanvasElement, width: number, height: number) {
+  if (target.width !== width) target.width = width
+  if (target.height !== height) target.height = height
+  const context = target.getContext('2d')
+  if (!context) return false
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.globalCompositeOperation = 'source-over'
+  context.globalAlpha = 1
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = 'high'
+  context.clearRect(0, 0, width, height)
+  context.drawImage(image, 0, 0, width, height)
+  return true
+}
 
 function drawStrokes(context: CanvasRenderingContext2D, items: Stroke[]) {
   context.lineCap = 'round'
@@ -37,7 +62,21 @@ export async function createReleaseParts(
   paintContext.scale(derived.width / WIDTH, derived.height / HEIGHT)
   drawStrokes(paintContext, items)
   try {
-    return await splitAnimal(composeDerived(derived, paint, undefined, species), derived)
+    const parts = await splitAnimal(composeDerived(derived, paint, undefined, species), derived)
+    if (species.id === 'trex') {
+      const roar = await loadRoarLayers(species)
+      const roarDerived = { ...derived, ...roar }
+      try {
+        const roarParts = await splitAnimal(composeDerived(roarDerived, paint, undefined, species), derived)
+        const openHead = roarParts.find((part) => part.id === 'headRoar')
+        const headRoar = parts.find((part) => part.id === 'headRoar')
+        if (headRoar && openHead) headRoar.image = openHead.image
+        for (const part of roarParts) if (part !== openHead) URL.revokeObjectURL(part.image)
+      } finally {
+        for (const image of Object.values(roar)) image.src = ''
+      }
+    }
+    return parts
   } finally {
     if (!loaded) derived.dispose()
   }
@@ -55,14 +94,28 @@ export function ColoringCanvas({
   onRelease: (animalId: RasterAnimal['id'], parts: RasterPartImage[]) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const paintCanvasRef = useRef<HTMLCanvasElement>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const scaledLayersRef = useRef<ScaledLayerCache | null>(null)
   const activePointer = useRef<number | null>(null)
   const frameRef = useRef(0)
   const [strokes, setStrokes] = useState<Stroke[]>([])
+  const [loadedOutline, setLoadedOutline] = useState<{ derived: DerivedAnimal; image: HTMLImageElement } | null>(null)
+  const fixedHd = loadedOutline?.derived === derived ? loadedOutline.image : null
+
+  useEffect(() => {
+    let active = true
+    void derived.loadFixedHd().then((image) => {
+      if (active) setLoadedOutline({ derived, image })
+    }).catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [derived])
 
   const render = useCallback((items: Stroke[]) => {
     const target = canvasRef.current
-    const ctx = target?.getContext('2d')
-    if (!target || !ctx) return
+    if (!target) return
     const bounds = target.getBoundingClientRect()
     const ratio = window.devicePixelRatio || 1
     const width = Math.max(1, Math.round(bounds.width * ratio))
@@ -71,18 +124,77 @@ export function ColoringCanvas({
       target.width = width
       target.height = height
     }
-    const paint = document.createElement('canvas')
-    paint.width = derived.width
-    paint.height = derived.height
+    const preview = previewCanvasRef.current ?? document.createElement('canvas')
+    previewCanvasRef.current = preview
+    if (preview.width !== width || preview.height !== height) {
+      preview.width = width
+      preview.height = height
+    }
+    const previewContext = preview.getContext('2d')
+    if (!previewContext) return
+    previewContext.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
+    previewContext.globalCompositeOperation = 'source-over'
+    previewContext.globalAlpha = 1
+    previewContext.clearRect(0, 0, WIDTH, HEIGHT)
+    drawStrokes(previewContext, items)
+    let layers = scaledLayersRef.current
+    if (!layers) {
+      layers = {
+        derived,
+        width: 0,
+        height: 0,
+        original: document.createElement('canvas'),
+        shade: document.createElement('canvas'),
+        light: document.createElement('canvas'),
+        outline: document.createElement('canvas'),
+        outlineSource: null,
+      }
+      scaledLayersRef.current = layers
+    }
+    if (layers.derived !== derived || layers.width !== width || layers.height !== height) {
+      if (!drawScaledLayer(derived.original, layers.original, width, height)
+        || !drawScaledLayer(derived.shade, layers.shade, width, height)
+        || !drawScaledLayer(derived.light, layers.light, width, height)) return
+      layers.derived = derived
+      layers.width = width
+      layers.height = height
+      layers.outlineSource = null
+    }
+    const outlineSource = fixedHd ?? derived.fixed
+    if (layers.outlineSource !== outlineSource) {
+      if (!drawScaledLayer(outlineSource, layers.outline, width, height)) return
+      layers.outlineSource = outlineSource
+    }
+    const paint = paintCanvasRef.current ?? document.createElement('canvas')
+    paintCanvasRef.current = paint
+    if (paint.width !== width || paint.height !== height) {
+      paint.width = width
+      paint.height = height
+    }
     const paintContext = paint.getContext('2d')
     if (!paintContext) return
-    paintContext.scale(derived.width / WIDTH, derived.height / HEIGHT)
-    drawStrokes(paintContext, items)
-    const composed = composeDerived(derived, paint, undefined, animal)
-    ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    ctx.clearRect(0, 0, WIDTH, HEIGHT)
-    ctx.drawImage(composed, 0, 0, WIDTH, HEIGHT)
-  }, [animal, derived])
+    paintContext.setTransform(1, 0, 0, 1, 0, 0)
+    paintContext.globalCompositeOperation = 'source-over'
+    paintContext.globalAlpha = 1
+    paintContext.clearRect(0, 0, width, height)
+    paintContext.drawImage(preview, 0, 0, width, height)
+    paintContext.globalCompositeOperation = 'destination-in'
+    paintContext.drawImage(layers.original, 0, 0, width, height)
+    paintContext.globalCompositeOperation = 'source-over'
+    composeDerived(derived, paint, undefined, animal, {
+      width,
+      height,
+      outline: layers.outline,
+      output: target,
+      layers,
+      paintClipped: true,
+    })
+    const targetContext = target.getContext('2d')
+    if (!targetContext) return
+    targetContext.globalCompositeOperation = 'destination-over'
+    targetContext.drawImage(preview, 0, 0, width, height)
+    targetContext.globalCompositeOperation = 'source-over'
+  }, [animal, derived, fixedHd])
 
   const scheduleRender = useCallback((items: Stroke[]) => {
     cancelAnimationFrame(frameRef.current)
