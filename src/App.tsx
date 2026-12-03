@@ -43,6 +43,29 @@ function CollapseIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M9 21v-6H3m18 0h-6v6" /></svg>
 }
 
+type FullscreenButtonProps = {
+  enabled: boolean
+  isFullscreen: boolean
+  onToggle: () => void
+  className?: string
+}
+
+function FullscreenButton({ enabled, isFullscreen, onToggle, className = '' }: FullscreenButtonProps) {
+  if (!enabled) return null
+  const label = isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
+  return (
+    <button
+      aria-label={label}
+      className={`fullscreen-button ${className}`.trim()}
+      onClick={onToggle}
+      title={label}
+      type="button"
+    >
+      {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
+    </button>
+  )
+}
+
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M8 23c0-7 5-12 13-14l8-1-1 8c-1 8-6 13-13 13-4 0-7-2-7-6Z"/><path d="M9 29c4-6 9-10 16-14"/></svg></span>
 }
@@ -130,17 +153,7 @@ function App() {
         </button>
         <div className="topbar-center"><span className="status-dot" />Little Wild</div>
         <div className="topbar-right">
-          {canFullscreen && (
-            <button
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="fullscreen-button"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              type="button"
-            >
-              {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
-            </button>
-          )}
+          <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} />
           <span className="session-count">{creations.length} {creations.length === 1 ? 'friend' : 'friends'}</span>
         </div>
       </header>
@@ -166,11 +179,14 @@ function App() {
             <div className="scene-card">
               <WorldScene creations={creations} ambient={ambient} paused={screen !== 'world'} />
               <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
-              <button className="primary-button world-cta-overlay" onClick={() => changeScreen('picker')} type="button">
-                <span className="button-sparkle" aria-hidden="true">✦</span>
-                Color an animal
-                <ArrowIcon />
-              </button>
+              <div className="world-actions-overlay">
+                <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} className="landscape-fullscreen-button fullscreen-overlay-button" />
+                <button className="primary-button world-cta-overlay" onClick={() => changeScreen('picker')} type="button">
+                  <span className="button-sparkle" aria-hidden="true">✦</span>
+                  Color an animal
+                  <ArrowIcon />
+                </button>
+              </div>
               <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
             </div>
           </div>
@@ -179,7 +195,10 @@ function App() {
 
       {screen === 'picker' && (
         <section className="page picker-page">
-          <button className="back-link" onClick={() => changeScreen('world')} type="button"><BackIcon />Back to the valley</button>
+          <div className="page-nav-row">
+            <button className="back-link" onClick={() => changeScreen('world')} type="button"><BackIcon />Back to the valley</button>
+            <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} className="landscape-fullscreen-button" />
+          </div>
           <div className="picker-intro">
             <h1>Who will you color?</h1>
           </div>
@@ -200,7 +219,10 @@ function App() {
 
       {screen === 'color' && (
         <section className="page coloring-page">
-          <button className="back-link" onClick={() => changeScreen('picker')} type="button"><BackIcon />Choose another dino</button>
+          <div className="page-nav-row">
+            <button className="back-link" onClick={() => changeScreen('picker')} type="button"><BackIcon />Choose another dino</button>
+            <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} className="landscape-fullscreen-button" />
+          </div>
           <div className="coloring-heading">
             <div><p className="eyebrow">MAKE IT YOURS</p><h1>Color your {animal.name}</h1></div>
             <p className="color-tip"><span className="tip-star">✦</span>Draw anywhere. Your colors stay inside!</p>
