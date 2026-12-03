@@ -118,6 +118,36 @@ function median(values: Uint32Array, fallback: number) {
   return fallback
 }
 
+function removeSmallFixedCoreComponents(fixedCore: Uint8Array, width: number, height: number) {
+  const minimumArea = Math.max(1, Math.round(6 * width * height / (768 * 512)))
+  const visited = new Uint8Array(fixedCore.length)
+  const queue = new Int32Array(fixedCore.length)
+  for (let start = 0; start < fixedCore.length; start += 1) {
+    if (!fixedCore[start] || visited[start]) continue
+    let head = 0
+    let tail = 0
+    visited[start] = 1
+    queue[tail++] = start
+    while (head < tail) {
+      const current = queue[head++]
+      const x = current % width
+      const y = Math.floor(current / width)
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue
+        const next = ny * width + nx
+        if (!fixedCore[next] || visited[next]) continue
+        visited[next] = 1
+        queue[tail++] = next
+      }
+    }
+    if (tail >= minimumArea) continue
+    for (let i = 0; i < tail; i += 1) fixedCore[queue[i]] = 0
+  }
+}
+
 export function deriveLayers(
   rgba: Uint8ClampedArray,
   width: number,
@@ -273,10 +303,20 @@ export function deriveLayers(
     addFlatArea(undefined, makeRegionMask(width, height, region), false, 0, 0)
   }
 
+  removeSmallFixedCoreComponents(fixedCore, width, height)
+
   const claimedMask = new Uint8Array(length)
   const flatAreaMask = new Uint8Array(length)
   const queue = new Int32Array(length)
   for (const area of flatAreas) {
+    if (area.regionMask) {
+      for (let i = 0; i < length; i += 1) {
+        if (!area.regionMask[i] || claimedMask[i] || fixedCore[i] || source[i * 4 + 3] < 8) continue
+        claimedMask[i] = 1
+        flatAreaMask[i] = 1
+      }
+      continue
+    }
     let head = 0
     let tail = 0
     for (let y = area.seedY; y < height; y += 1) for (let x = 0; x < width; x += 1) {
@@ -312,6 +352,8 @@ export function deriveLayers(
   const fixed = new Uint8ClampedArray(source.length)
   const shade = new Uint8ClampedArray(source.length)
   const light = new Uint8ClampedArray(source.length)
+  const fixedPixelMask = new Uint8Array(length)
+  const ringMask = new Uint8Array(length)
   for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
     const i = y * width + x
     const p = i * 4
@@ -325,6 +367,8 @@ export function deriveLayers(
         if (nx >= 0 && nx < width && ny >= 0 && ny < height && fixedCore[ny * width + nx]) fixedPixel = 1
       }
     }
+    fixedPixelMask[i] = fixedPixel
+    if (fixedPixel && !fixedCore[i]) ringMask[i] = 1
     const target = fixedPixel ? fixed : shade
     if (fixedCore[i]) {
       target[p] = source[p]
@@ -337,13 +381,40 @@ export function deriveLayers(
     } else {
       const pixelRef = detail[i] ? detailRef : legacyFarShade[i] ? farRef : ref
       const ratio = Math.min(1, luminance[i] / Math.max(1, pixelRef))
-      const shadeValue = flatAreaMask[i] && !detail[i] ? 255 : Math.round(ratio * 255)
+      const shadeValue = flatAreaMask[i] ? 255 : Math.round(ratio * 255)
       target[p] = target[p + 1] = target[p + 2] = shadeValue
       target[p + 3] = a
       const highlight = detail[i] ? 0 : Math.max(0, (luminance[i] - ref) / Math.max(1, 255 - ref))
       light[p] = light[p + 1] = light[p + 2] = Math.round(highlight * 255)
       light[p + 3] = a
     }
+  }
+
+  for (let i = 0; i < length; i += 1) {
+    if (!ringMask[i]) continue
+    const x = i % width
+    const y = Math.floor(i / width)
+    let nearest = -1
+    let nearestDistance = Infinity
+    for (let radius = 1; radius <= 3 && nearest < 0; radius += 1) {
+      for (let dy = -radius; dy <= radius; dy += 1) for (let dx = -radius; dx <= radius; dx += 1) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue
+        const next = ny * width + nx
+        const distance = dx * dx + dy * dy
+        if (distance > radius * radius || fixedPixelMask[next] || source[next * 4 + 3] < 8 || distance >= nearestDistance) continue
+        nearest = next
+        nearestDistance = distance
+      }
+    }
+    if (nearest < 0) continue
+    const p = i * 4
+    const neighbor = nearest * 4
+    shade[p] = shade[p + 1] = shade[p + 2] = shade[neighbor]
+    shade[p + 3] = source[p + 3]
+    light[p] = light[p + 1] = light[p + 2] = light[neighbor]
+    light[p + 3] = source[p + 3]
   }
 
   const masks: Record<string, Uint8ClampedArray> = {}

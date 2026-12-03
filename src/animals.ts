@@ -18,10 +18,13 @@ type GeneratedAnimal = {
   width: number
   height: number
   original: string
+  originalHd: string
   fixed: string
   fixedHd: string
   shade: string
+  shadeHd: string
   light: string
+  lightHd: string
   roarOriginal?: string
   roarFixed?: string
   roarShade?: string
@@ -30,6 +33,12 @@ type GeneratedAnimal = {
   teal?: string
   parts: GeneratedPart[]
   files: string[]
+}
+export type HdColorLayers = {
+  original: HTMLImageElement
+  fixed: HTMLImageElement
+  shade: HTMLImageElement
+  light: HTMLImageElement
 }
 
 export type RasterPartImage = {
@@ -56,7 +65,7 @@ export type DerivedAnimal = {
   parts: GeneratedPart[]
   masks: Map<AnimalPartId, HTMLImageElement>
   loadMasks: () => Promise<void>
-  loadFixedHd: () => Promise<HTMLImageElement>
+  loadHd: () => Promise<HdColorLayers>
   dispose: () => void
 }
 
@@ -124,7 +133,8 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
   ])
   const masks = new Map<AnimalPartId, HTMLImageElement>()
   let masksPromise: Promise<void> | null = null
-  let fixedHdPromise: Promise<HTMLImageElement> | null = null
+  let hdPromise: Promise<HdColorLayers> | null = null
+  let hdLayers: HdColorLayers | null = null
   let disposed = false
   const asset: DerivedAnimal = {
     width: generated.width,
@@ -144,24 +154,31 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
       }
       return masksPromise
     },
-    loadFixedHd() {
-      if (!fixedHdPromise) {
-        fixedHdPromise = loadImage(animalAssetUrl(animal.id, generated.fixedHd)).then((image) => {
+    loadHd() {
+      if (!hdPromise) {
+        hdPromise = Promise.all([
+          loadImage(animalAssetUrl(animal.id, generated.originalHd)),
+          loadImage(animalAssetUrl(animal.id, generated.fixedHd)),
+          loadImage(animalAssetUrl(animal.id, generated.shadeHd)),
+          loadImage(animalAssetUrl(animal.id, generated.lightHd)),
+        ]).then(([hdOriginal, hdFixed, hdShade, hdLight]) => {
           if (disposed) {
-            image.src = ''
+            for (const image of [hdOriginal, hdFixed, hdShade, hdLight]) image.src = ''
             throw new Error('Animal assets have been disposed')
           }
-          asset.fixedHd = image
-          return image
+          hdLayers = { original: hdOriginal, fixed: hdFixed, shade: hdShade, light: hdLight }
+          asset.fixedHd = hdFixed
+          return hdLayers
         })
       }
-      return fixedHdPromise
+      return hdPromise
     },
     dispose() {
       disposed = true
-      for (const image of [original, fixed, asset.fixedHd, shade, light, ...masks.values()]) {
+      for (const image of [original, fixed, asset.fixedHd, shade, light, ...Object.values(hdLayers ?? {}), ...masks.values()]) {
         if (image) image.src = ''
       }
+      hdLayers = null
       asset.fixedHd = null
       masks.clear()
     },

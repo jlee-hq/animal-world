@@ -18,14 +18,17 @@
 
 * { box-sizing: border-box; }
 
-html { min-height: 100%; background: var(--paper); }
+html { height: 100vh; height: 100dvh; overflow: hidden; background: var(--paper); overscroll-behavior: none; }
 html:fullscreen { background: var(--paper); }
 html:fullscreen::backdrop { background: var(--paper); }
 
 body {
   min-width: 320px;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   margin: 0;
+  overscroll-behavior: none;
   background:
     radial-gradient(ellipse at 12% 7%, rgba(231, 229, 204, .45), transparent 30rem),
     var(--paper);
@@ -33,4 +36,4 @@ body {
 
 button { font: inherit; }
 button:focus-visible { outline: 3px solid #b49b63; outline-offset: 3px; }
-#root { min-height: 100vh; }
+#root { height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; }

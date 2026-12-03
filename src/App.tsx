@@ -27,15 +27,6 @@ const palette = [
   { name: 'Lilac', value: '#8d83b4' },
 ]
 
-const animalTaglines: Record<AnimalId, string> = {
-  triceratops: 'Big frill. Kind heart.',
-  stegosaurus: 'Spiky tail. Gentle soul.',
-  brachiosaurus: 'Long neck. Head in the clouds.',
-  velociraptor: 'Quick feet. Big grin.',
-  trex: 'Tiny arms. Big smile.',
-  pteranodon: 'Wide wings. Sky explorer.',
-}
-
 function ArrowIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
 }
@@ -171,11 +162,18 @@ function App() {
               <ArrowIcon />
             </button>
           </div>
-          <div className="scene-card">
-            <WorldScene creations={creations} ambient={ambient} paused={screen !== 'world'} />
-            <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
-          <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
-        </div>
+          <div className="scene-slot">
+            <div className="scene-card">
+              <WorldScene creations={creations} ambient={ambient} paused={screen !== 'world'} />
+              <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
+              <button className="primary-button world-cta-overlay" onClick={() => changeScreen('picker')} type="button">
+                <span className="button-sparkle" aria-hidden="true">✦</span>
+                Color an animal
+                <ArrowIcon />
+              </button>
+              <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
+            </div>
+          </div>
           <div className="world-note"><span className="note-leaf"><BrandMark /></span><p>Every animal you color gets to join the valley.</p><span className="note-stars" aria-hidden="true">✦ &nbsp; ✧</span></div>
       </section>
 
@@ -183,9 +181,7 @@ function App() {
         <section className="page picker-page">
           <button className="back-link" onClick={() => changeScreen('world')} type="button"><BackIcon />Back to the valley</button>
           <div className="picker-intro">
-            <p className="eyebrow">YOUR FIRST LITTLE FRIEND</p>
             <h1>Who will you color?</h1>
-            <p>Pick a friend and make it yours.</p>
           </div>
           <div className="animal-choices">
             {ANIMALS.map((choice) => (
@@ -194,7 +190,7 @@ function App() {
                 changeScreen('color')
                 }} type="button">
                 <span className="choice-art"><img alt="" src={choice.thumb} /></span>
-                <span className="choice-info"><span className="choice-label">READY TO COLOR</span><strong>{choice.name}</strong><span>{animalTaglines[choice.id]}</span></span>
+                <span className="choice-info"><strong>{choice.name}</strong></span>
                 <span className="choice-arrow"><ArrowIcon /></span>
               </button>
             ))}
@@ -209,28 +205,30 @@ function App() {
             <div><p className="eyebrow">MAKE IT YOURS</p><h1>Color your {animal.name}</h1></div>
             <p className="color-tip"><span className="tip-star">✦</span>Draw anywhere. Your colors stay inside!</p>
           </div>
-          <div className="editor-card">
-          <div className="editor-topline"><span><span className="editor-dot" />{animal.name.toUpperCase()}</span><span className="stroke-note">One brush size · One-step undo</span></div>
-            {editorAssets
-              ? <ColoringCanvas animal={animal} derived={editorAssets} color={color} onRelease={releaseAnimal} />
-              : <p className="editor-loading">Preparing your {animal.name}…</p>}
-          </div>
-          <div className="palette-panel">
-            <div className="palette-copy"><strong>Pick a color</strong><span>Choose your favorite</span></div>
-            <div className="swatches" role="group" aria-label="Color palette">
-              {palette.map((swatch) => (
-                <button
-                  aria-label={swatch.name}
-                  aria-pressed={color === swatch.value}
-                  className={`swatch ${color === swatch.value ? 'selected' : ''}`}
-                  key={swatch.value}
-                  onClick={() => setColor(swatch.value)}
-                  style={{ '--swatch': swatch.value } as CSSProperties}
-                  type="button"
-                />
-              ))}
+          <div className="coloring-workspace">
+            <div className="editor-card">
+              <div className="editor-topline"><span><span className="editor-dot" />{animal.name.toUpperCase()}</span><span className="stroke-note">One brush size · One-step undo</span></div>
+              {editorAssets
+                ? <ColoringCanvas animal={animal} derived={editorAssets} color={color} onRelease={releaseAnimal} />
+                : <p className="editor-loading">Preparing your {animal.name}…</p>}
             </div>
-            <span className="palette-selected">{palette.find((swatch) => swatch.value === color)?.name}</span>
+            <div className="palette-panel">
+              <div className="palette-copy"><strong>Pick a color</strong><span>Choose your favorite</span></div>
+              <div className="swatches" role="group" aria-label="Color palette">
+                {palette.map((swatch) => (
+                  <button
+                    aria-label={swatch.name}
+                    aria-pressed={color === swatch.value}
+                    className={`swatch ${color === swatch.value ? 'selected' : ''}`}
+                    key={swatch.value}
+                    onClick={() => setColor(swatch.value)}
+                    style={{ '--swatch': swatch.value } as CSSProperties}
+                    type="button"
+                  />
+                ))}
+              </div>
+              <span className="palette-selected">{palette.find((swatch) => swatch.value === color)?.name}</span>
+            </div>
           </div>
           <p className="coloring-footer">Your finished friend will come play in Dinosaur Valley.</p>
         </section>

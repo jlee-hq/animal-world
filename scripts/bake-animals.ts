@@ -284,6 +284,10 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
   for (let i = 3; i < normalizedOriginal.length; i += 4) {
     if (normalizedOriginal[i] < 8) normalizedOriginal[i] = 0
   }
+  const normalizedOriginalHd = new Uint8ClampedArray(sourceHd)
+  for (let i = 3; i < normalizedOriginalHd.length; i += 4) {
+    if (normalizedOriginalHd[i] < 8) normalizedOriginalHd[i] = 0
+  }
   let headBounds: PixelBounds | null = null
   let headRoarBounds: PixelBounds | null = null
   let roarLayers: ReturnType<typeof deriveLayers> | null = null
@@ -323,11 +327,14 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
     }
   }
 
-  const files = ['original.webp', 'fixed.webp', 'fixed-hd.webp', 'shade.webp', 'light.webp', 'thumb.webp']
+  const files = ['original.webp', 'original-hd.webp', 'fixed.webp', 'fixed-hd.webp', 'shade.webp', 'shade-hd.webp', 'light.webp', 'light-hd.webp', 'thumb.webp']
   await Promise.all([
     writeRgba(path.join(targetDirectory, 'original.webp'), normalizedOriginal, WIDTH, HEIGHT),
+    writeRgba(path.join(targetDirectory, 'original-hd.webp'), normalizedOriginalHd, hdInfo.width, hdInfo.height, false, 90),
     writeRgba(path.join(targetDirectory, 'fixed.webp'), layers.fixed, WIDTH, HEIGHT, true),
     writeRgba(path.join(targetDirectory, 'fixed-hd.webp'), hdLayers.fixed, hdInfo.width, hdInfo.height, true),
+    writeRgba(path.join(targetDirectory, 'shade-hd.webp'), hdLayers.shade, hdInfo.width, hdInfo.height, false, 90),
+    writeRgba(path.join(targetDirectory, 'light-hd.webp'), hdLayers.light, hdInfo.width, hdInfo.height, false, 90),
     writeRgba(path.join(targetDirectory, 'shade.webp'), layers.shade, WIDTH, HEIGHT),
     writeRgba(path.join(targetDirectory, 'light.webp'), layers.light, WIDTH, HEIGHT),
     sharp(source).resize({ width: 320 }).webp({ quality: 82, alphaQuality: 100 }).toFile(path.join(targetDirectory, 'thumb.webp')),
@@ -385,10 +392,13 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
     width: WIDTH,
     height: HEIGHT,
     original: 'original.webp',
+    originalHd: 'original-hd.webp',
     fixed: 'fixed.webp',
     fixedHd: 'fixed-hd.webp',
     shade: 'shade.webp',
+    shadeHd: 'shade-hd.webp',
     light: 'light.webp',
+    lightHd: 'light-hd.webp',
     ...(roarLayers ? { roarOriginal: 'roar-original.webp', roarFixed: 'roar-fixed.webp', roarShade: 'roar-shade.webp', roarLight: 'roar-light.webp' } : {}),
     thumb: 'thumb.webp',
     ...(spec.id === 'pteranodon' ? { teal: 'teal.webp' } : {}),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { composeDerived, getAnimal, loadAnimal, loadRoarLayers, splitAnimal, type DerivedAnimal, type RasterAnimal, type RasterPartImage } from './animals'
+import { composeDerived, getAnimal, loadAnimal, loadRoarLayers, splitAnimal, type DerivedAnimal, type HdColorLayers, type RasterAnimal, type RasterPartImage } from './animals'
 
 type Point = { x: number; y: number }
 type Stroke = { color: string; points: Point[] }
@@ -11,6 +11,9 @@ type ScaledLayerCache = {
   shade: HTMLCanvasElement
   light: HTMLCanvasElement
   outline: HTMLCanvasElement
+  originalSource: CanvasImageSource | null
+  shadeSource: CanvasImageSource | null
+  lightSource: CanvasImageSource | null
   outlineSource: CanvasImageSource | null
 }
 const WIDTH = 600
@@ -100,13 +103,14 @@ export function ColoringCanvas({
   const activePointer = useRef<number | null>(null)
   const frameRef = useRef(0)
   const [strokes, setStrokes] = useState<Stroke[]>([])
-  const [loadedOutline, setLoadedOutline] = useState<{ derived: DerivedAnimal; image: HTMLImageElement } | null>(null)
-  const fixedHd = loadedOutline?.derived === derived ? loadedOutline.image : null
+  const [loadedHd, setLoadedHd] = useState<{ derived: DerivedAnimal; layers: HdColorLayers } | null>(null)
+  const hdLayers = loadedHd?.derived === derived ? loadedHd.layers : null
+  const fixedHd = hdLayers?.fixed ?? null
 
   useEffect(() => {
     let active = true
-    void derived.loadFixedHd().then((image) => {
-      if (active) setLoadedOutline({ derived, image })
+    void derived.loadHd().then((layers) => {
+      if (active) setLoadedHd({ derived, layers })
     }).catch(() => {})
     return () => {
       active = false
@@ -147,17 +151,27 @@ export function ColoringCanvas({
         shade: document.createElement('canvas'),
         light: document.createElement('canvas'),
         outline: document.createElement('canvas'),
+        originalSource: null,
+        shadeSource: null,
+        lightSource: null,
         outlineSource: null,
       }
       scaledLayersRef.current = layers
     }
-    if (layers.derived !== derived || layers.width !== width || layers.height !== height) {
-      if (!drawScaledLayer(derived.original, layers.original, width, height)
-        || !drawScaledLayer(derived.shade, layers.shade, width, height)
-        || !drawScaledLayer(derived.light, layers.light, width, height)) return
+    const originalSource = hdLayers?.original ?? derived.original
+    const shadeSource = hdLayers?.shade ?? derived.shade
+    const lightSource = hdLayers?.light ?? derived.light
+    if (layers.derived !== derived || layers.width !== width || layers.height !== height
+      || layers.originalSource !== originalSource || layers.shadeSource !== shadeSource || layers.lightSource !== lightSource) {
+      if (!drawScaledLayer(originalSource, layers.original, width, height)
+        || !drawScaledLayer(shadeSource, layers.shade, width, height)
+        || !drawScaledLayer(lightSource, layers.light, width, height)) return
       layers.derived = derived
       layers.width = width
       layers.height = height
+      layers.originalSource = originalSource
+      layers.shadeSource = shadeSource
+      layers.lightSource = lightSource
       layers.outlineSource = null
     }
     const outlineSource = fixedHd ?? derived.fixed
@@ -194,7 +208,7 @@ export function ColoringCanvas({
     targetContext.globalCompositeOperation = 'destination-over'
     targetContext.drawImage(preview, 0, 0, width, height)
     targetContext.globalCompositeOperation = 'source-over'
-  }, [animal, derived, fixedHd])
+  }, [animal, derived, fixedHd, hdLayers])
 
   const scheduleRender = useCallback((items: Stroke[]) => {
     cancelAnimationFrame(frameRef.current)
