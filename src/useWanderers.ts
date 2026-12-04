@@ -38,6 +38,10 @@ type Wanderer = {
   created: boolean
   entranceStarted: boolean
   entering: boolean
+  leaving: boolean
+  hidden: boolean
+  exitDirection: number
+  exitNotified: boolean
   startX: number
   startY: number
   speciesScale: number
@@ -67,6 +71,7 @@ export function useWanderers(
   layerRef: RefObject<SVGGElement | null>,
   creationKey: string,
   paused: boolean,
+  onActorExited: (id: string) => void,
 ) {
   const pausedRef = useRef(paused)
   const loopRef = useRef<{ pause: () => void; resume: () => void } | null>(null)
@@ -114,6 +119,8 @@ export function useWanderers(
     }
 
     const elements = Array.from(layer.querySelectorAll<SVGGElement>(':scope > .dino-instance'))
+    const presentIds = new Set(elements.map((element) => element.dataset.dinoId).filter((id): id is string => Boolean(id)))
+    for (const id of savedWanderers.keys()) if (!presentIds.has(id)) savedWanderers.delete(id)
     const ambientElements = elements.filter((element) => element.dataset.created !== 'true')
     const restoredIds = new Set<string>()
     const wanderers: Wanderer[] = elements.map((element, index) => {
@@ -151,6 +158,13 @@ export function useWanderers(
           legs,
           active: element.dataset.active === 'true',
           created,
+          leaving: element.dataset.leaving === 'true',
+          hidden: element.dataset.hidden === 'true',
+          exitNotified: false,
+          mode: element.dataset.leaving === 'true' ? 'walk' : saved.mode,
+          roarOpacity: element.dataset.leaving === 'true' ? 0 : saved.roarOpacity,
+          roarStart: element.dataset.leaving === 'true' ? null : saved.roarStart,
+          roarResumeWalk: element.dataset.leaving === 'true' ? false : saved.roarResumeWalk,
           startX,
           startY,
         }
@@ -178,6 +192,10 @@ export function useWanderers(
         created,
         entranceStarted: !created,
         entering: false,
+        leaving: element.dataset.leaving === 'true',
+        hidden: element.dataset.hidden === 'true',
+        exitDirection: 0,
+        exitNotified: false,
         startX,
         startY,
         speciesScale: size,
@@ -205,7 +223,7 @@ export function useWanderers(
     const scorePosition = (wanderer: Wanderer, position: Position) => {
       let score = 0
       for (const other of wanderers) {
-        if (other === wanderer) continue
+        if (other === wanderer || other.leaving || other.hidden) continue
         score += distanceScore(position.x, position.y, wanderer.speciesScale, other.x, other.y, other.speciesScale)
           + distanceScore(position.x, position.y, wanderer.speciesScale, other.targetX, other.targetY, other.speciesScale)
       }
@@ -292,7 +310,7 @@ export function useWanderers(
       if (currentBounds.visibleWidth >= 600) return
       const lanes = [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80, MAX_GROUND - 2]
       const groups = new Map<number, Wanderer[]>()
-      wanderers.filter((wanderer) => !wanderer.entering).forEach((wanderer, index) => {
+      wanderers.filter((wanderer) => !wanderer.entering && !wanderer.leaving && !wanderer.hidden).forEach((wanderer, index) => {
         const y = lanes[index % lanes.length]
         const group = groups.get(y) ?? []
         group.push(wanderer)
@@ -344,6 +362,8 @@ export function useWanderers(
     }
     const hasNearbyNeighbor = (wanderer: Wanderer) => wanderers.some((other) =>
       other !== wanderer
+      && !other.leaving
+      && !other.hidden
       && Math.abs(wanderer.y - other.y) <= LANE_TOLERANCE
       && Math.abs(wanderer.x - other.x) < preferredGap(wanderer.y, other.y, wanderer.speciesScale, other.speciesScale),
     )
@@ -377,6 +397,36 @@ export function useWanderers(
       visibleWidth = currentBounds.visibleWidth
 
       for (const wanderer of wanderers) {
+        if (wanderer.leaving) {
+          if (!wanderer.exitDirection) {
+            wanderer.exitDirection = wanderer.x < visibleWidth / 2 ? -1 : 1
+            wanderer.targetX = wanderer.exitDirection < 0
+              ? -scaledWidth(wanderer.y, wanderer.speciesScale) / 2 - 2
+              : visibleWidth + scaledWidth(wanderer.y, wanderer.speciesScale) / 2 + 2
+            wanderer.targetY = wanderer.y
+            wanderer.speed *= 1.3
+            wanderer.entering = false
+            wanderer.entranceStarted = true
+            wanderer.mode = 'walk'
+            wanderer.roarStart = null
+            wanderer.roarOpacity = 0
+          }
+          const direction = wanderer.exitDirection
+          const step = wanderer.speed * MOTION_PACE * dt
+          wanderer.x += direction * step
+          updateFacingDuringWalk(wanderer, direction, step)
+          const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
+          wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
+          wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
+          const bob = -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+          setTransform(wanderer, wanderer.legAngle, bob)
+          const halfWidth = scaledWidth(wanderer.y, wanderer.speciesScale) / 2
+          if (!wanderer.exitNotified && (wanderer.x < -halfWidth || wanderer.x > visibleWidth + halfWidth)) {
+            wanderer.exitNotified = true
+            onActorExited(wanderer.id)
+          }
+          continue
+        }
         if (wanderer.created && !wanderer.entranceStarted) {
           if (wanderer.element.dataset.positionReady === 'true' && wanderer.element.dataset.entranceReady === 'true') {
             wanderer.entranceStarted = true
@@ -416,7 +466,7 @@ export function useWanderers(
         }
         if (!wanderer.active) continue
         const isTrex = wanderer.element.dataset.animalId === 'trex'
-        if (isTrex && !wanderer.entering && wanderer.roarStart === null) {
+        if (isTrex && !wanderer.entering && !wanderer.leaving && wanderer.roarStart === null) {
           wanderer.roarNext -= motionDelta
           if (wanderer.roarNext <= 0) {
             wanderer.roarResumeWalk = wanderer.mode === 'walk'
@@ -454,7 +504,7 @@ export function useWanderers(
             const nextY = wanderer.y + (dy / distance) * step
             const direction = Math.sign(dx)
             const blocked = wanderers.some((other) => {
-              if (other === wanderer) return false
+              if (other === wanderer || other.leaving || other.hidden) return false
               const currentLane = Math.abs(wanderer.y - other.y) <= LANE_TOLERANCE
               const nextLane = Math.abs(nextY - other.y) <= LANE_TOLERANCE
               if (!nextLane) return false
@@ -512,10 +562,11 @@ export function useWanderers(
 
       for (let i = 0; i < wanderers.length; i += 1) for (let j = i + 1; j < wanderers.length; j += 1) {
         const a = wanderers[i], b = wanderers[j]
+        if (a.leaving || a.hidden || b.leaving || b.hidden) continue
         if (Math.abs(a.y - b.y) > LANE_TOLERANCE) continue
         const gap = preferredGap(a.y, b.y, a.speciesScale, b.speciesScale)
         if (Math.abs(a.x - b.x) >= gap) continue
-        const candidates = [a, b].filter((actor) => actor.active && !actor.entering && actor.roarStart === null)
+        const candidates = [a, b].filter((actor) => actor.active && !actor.entering && !actor.leaving && !actor.hidden && actor.roarStart === null)
           .map((actor) => {
             const other = actor === a ? b : a
             const direction = actor.x >= other.x ? 1 : -1
@@ -566,6 +617,10 @@ export function useWanderers(
       visibleWidth = currentBounds.visibleWidth
       spreadOnPhone(currentBounds)
       for (const wanderer of wanderers) {
+        if (wanderer.leaving) {
+          setTransform(wanderer)
+          continue
+        }
         if (wanderer.entering) {
           setTransform(wanderer)
           continue
@@ -624,7 +679,7 @@ export function useWanderers(
         savedWanderers.set(wanderer.id, state as WandererState)
       }
     }
-  }, [creationKey, layerRef, sceneRef])
+  }, [creationKey, layerRef, sceneRef, onActorExited])
 
   useLayoutEffect(() => {
     if (paused) loopRef.current?.pause()

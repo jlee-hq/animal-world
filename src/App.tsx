@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ColoringCanvas } from './ColoringCanvas'
 import { ANIMALS, getAnimal, loadAnimal, prepareAmbientAssets, type AnimalId, type Creation, type DerivedAnimal, type RasterPartImage } from './animals'
 import { WorldScene } from './WorldScene'
+import { GROUND_LIMIT, SKY_LIMIT } from './motion'
 import './App.css'
 
 type Screen = 'world' | 'picker' | 'color'
@@ -77,11 +78,30 @@ function App() {
   const [color, setColor] = useState(palette[0].value)
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>('triceratops')
   const [creations, setCreations] = useState<Creation[]>([])
+  const [leavingIds, setLeavingIds] = useState<string[]>([])
+  const [evictedAmbientIds, setEvictedAmbientIds] = useState<string[]>([])
+  const [releasedCount, setReleasedCount] = useState(0)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
   const [editorAssets, setEditorAssets] = useState<DerivedAnimal | null>(null)
-  const ambient = useMemo(() => prepareAmbientAssets(!narrow), [narrow])
+  const creationsRef = useRef(creations)
+  useLayoutEffect(() => {
+    creationsRef.current = creations
+  }, [creations])
+  const ambient = useMemo(() => prepareAmbientAssets(true), [])
   const animal = getAnimal(selectedAnimalId)
-  const ambientCount = ambient.filter((friend) => !narrow || friend.animalId !== 'trex').length
+  const activeAmbient = ambient.filter((friend) => !evictedAmbientIds.includes(friend.id) && !leavingIds.includes(friend.id))
+  const activeCreations = creations.filter((creation) => !leavingIds.includes(creation.id))
+  const activeGround = [
+    ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'ground'),
+    ...activeCreations.filter((creation) => getAnimal(creation.animalId).habitat === 'ground'),
+  ]
+  const activeSky = [
+    ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'sky'),
+    ...activeCreations.filter((creation) => getAnimal(creation.animalId).habitat === 'sky'),
+  ]
+  const limitedGround = activeGround.slice(-GROUND_LIMIT)
+  const limitedSky = activeSky.slice(-SKY_LIMIT)
+  const roamingCount = (narrow ? limitedGround.slice(-4).length : limitedGround.length) + limitedSky.length
   const canFullscreen = Boolean(document.fullscreenEnabled || fullscreenDocument.webkitFullscreenEnabled)
   const changeScreen = (next: Screen) => {
     if (next !== 'color') setEditorAssets(null)
@@ -126,9 +146,36 @@ function App() {
   }, [screen, selectedAnimalId])
 
   const releaseAnimal = (animalId: AnimalId, parts: RasterPartImage[]) => {
-    setCreations((previous) => [...previous, { id: crypto.randomUUID(), animalId, parts }])
+    const creation = { id: crypto.randomUUID(), animalId, parts }
+    const habitat = getAnimal(animalId).habitat
+    const limit = habitat === 'ground' ? GROUND_LIMIT : SKY_LIMIT
+    const members = [
+      ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === habitat),
+      ...activeCreations.filter((friend) => getAnimal(friend.animalId).habitat === habitat),
+      creation,
+    ]
+    const victim = members.length > limit ? members[0] : undefined
+    setCreations((previous) => [...previous, creation])
+    if (victim) setLeavingIds((previous) => [...previous, victim.id])
+    setReleasedCount((previous) => previous + 1)
     changeScreen('world')
   }
+
+  const onActorExited = useCallback((id: string) => {
+    setLeavingIds((previous) => previous.filter((leavingId) => leavingId !== id))
+    if (ambient.some((friend) => friend.id === id)) {
+      setEvictedAmbientIds((previous) => previous.includes(id) ? previous : [...previous, id])
+      return
+    }
+    const evicted = creationsRef.current.find((creation) => creation.id === id)
+    if (evicted) {
+      creationsRef.current = creationsRef.current.filter((creation) => creation.id !== id)
+      for (const part of evicted.parts) {
+        if (part.image.startsWith('blob:')) URL.revokeObjectURL(part.image)
+      }
+    }
+    setCreations((previous) => previous.filter((creation) => creation.id !== id))
+  }, [ambient])
 
   const toggleFullscreen = () => {
     const activeFullscreenDocument = document as FullscreenDocument
@@ -154,7 +201,7 @@ function App() {
         <div className="topbar-center"><span className="status-dot" />Little Wild</div>
         <div className="topbar-right">
           <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} />
-          <span className="session-count">{creations.length} {creations.length === 1 ? 'friend' : 'friends'}</span>
+          <span className="session-count">{releasedCount} {releasedCount === 1 ? 'friend' : 'friends'}</span>
         </div>
       </header>
 
@@ -177,7 +224,15 @@ function App() {
           </div>
           <div className="scene-slot">
             <div className="scene-card">
-              <WorldScene creations={creations} ambient={ambient} paused={screen !== 'world'} />
+              <WorldScene
+                creations={creations}
+                ambient={ambient}
+                evictedAmbientIds={evictedAmbientIds}
+                leavingIds={leavingIds}
+                onActorExited={onActorExited}
+                paused={screen !== 'world'}
+                narrow={narrow}
+              />
               <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
               <div className="world-actions-overlay">
                 <FullscreenButton enabled={canFullscreen} isFullscreen={isFullscreen} onToggle={toggleFullscreen} className="landscape-fullscreen-button fullscreen-overlay-button" />
@@ -187,7 +242,7 @@ function App() {
                   <ArrowIcon />
                 </button>
               </div>
-              <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{creations.length + ambientCount} friends roaming</span></div>
+              <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{roamingCount} friends roaming</span></div>
             </div>
           </div>
           <div className="world-note"><span className="note-leaf"><BrandMark /></span><p>Every animal you color gets to join the valley.</p><span className="note-stars" aria-hidden="true">✦ &nbsp; ✧</span></div>

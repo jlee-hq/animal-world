@@ -1,6 +1,8 @@
 export const MOTION_PACE = 0.45
 export const MOTION_SWING = 0.4
 export const LEG_SWING = 0.6
+export const GROUND_LIMIT = 5
+export const SKY_LIMIT = 3
 
 let pausedAt: number | null = null
 let pausedDuration = 0

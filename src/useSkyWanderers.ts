@@ -33,6 +33,9 @@ type Flyer = {
   created: boolean
   entranceStarted: boolean
   entering: boolean
+  leaving: boolean
+  exitDirection: number
+  exitNotified: boolean
   pauseUntil: number
 }
 
@@ -52,6 +55,7 @@ export function useSkyWanderers(
   layerRef: RefObject<SVGGElement | null>,
   creationKey: string,
   paused: boolean,
+  onActorExited: (id: string) => void,
 ) {
   const pausedRef = useRef(paused)
   const loopRef = useRef<{ pause: () => void; resume: () => void } | null>(null)
@@ -80,6 +84,8 @@ export function useSkyWanderers(
     let visibleTop = initialBounds.top
     let visibleBottom = initialBounds.bottom
     const elements = Array.from(layer.querySelectorAll<SVGGElement>(':scope > .sky-instance'))
+    const presentIds = new Set(elements.map((element) => element.dataset.dinoId).filter((id): id is string => Boolean(id)))
+    for (const id of savedFlyers.keys()) if (!presentIds.has(id)) savedFlyers.delete(id)
     const restoredIds = new Set<string>()
     const flyers: Flyer[] = elements.map((element, index) => {
       const id = element.dataset.dinoId ?? `flyer-${index}`
@@ -96,6 +102,8 @@ export function useSkyWanderers(
           wings,
           active: element.dataset.active === 'true',
           created,
+          leaving: element.dataset.leaving === 'true',
+          exitNotified: false,
         }
       }
       const baseScale = randomBetween(0.45, 0.75)
@@ -125,6 +133,9 @@ export function useSkyWanderers(
         created,
         entranceStarted: !created,
         entering: false,
+        leaving: element.dataset.leaving === 'true',
+        exitDirection: 0,
+        exitNotified: false,
         pauseUntil: created ? Number.POSITIVE_INFINITY : 0,
       }
     })
@@ -141,7 +152,7 @@ export function useSkyWanderers(
     const scorePoint = (flyer: Flyer, point: Point) => {
       let score = 0
       for (const other of flyers) {
-        if (other === flyer) continue
+        if (other === flyer || other.leaving) continue
         const gap = gapFor(flyer, other)
         const current = Math.hypot(point.x - other.x, (point.y - other.y) * 1.2)
         const target = Math.hypot(point.x - other.targetX, (point.y - other.targetY) * 1.2)
@@ -239,7 +250,7 @@ export function useSkyWanderers(
       }
     }
     const spreadOnNarrowView = (width: number) => {
-      const sorted = flyers.filter((flyer) => !flyer.entering).sort((a, b) => a.scale - b.scale)
+      const sorted = flyers.filter((flyer) => !flyer.entering && !flyer.leaving).sort((a, b) => a.scale - b.scale)
       if (width >= 600 || !sorted.length) return
       sorted.forEach((flyer, index) => {
         const fraction = sorted.length > 1 ? index / (sorted.length - 1) : 0.5
@@ -288,6 +299,29 @@ export function useSkyWanderers(
       visibleTop = currentBounds.top
       visibleBottom = currentBounds.bottom
       for (const flyer of flyers) {
+        if (flyer.leaving) {
+          if (!flyer.exitDirection) {
+            flyer.exitDirection = flyer.x < visibleWidth / 2 ? -1 : 1
+            flyer.targetX = flyer.exitDirection < 0
+              ? -ANIMAL_WIDTH * flyer.scale / 2 - 2
+              : visibleWidth + ANIMAL_WIDTH * flyer.scale / 2 + 2
+            flyer.targetY = flyer.y
+            flyer.speed *= 1.3
+            flyer.entering = false
+            flyer.entranceStarted = true
+          }
+          const direction = flyer.exitDirection
+          const step = flyer.speed * MOTION_PACE * dt
+          flyer.x += direction * step
+          updateFacingDuringWalk(flyer, direction * step, step, step)
+          setTransform(flyer, now)
+          const halfWidth = ANIMAL_WIDTH * flyer.scale / 2
+          if (!flyer.exitNotified && (flyer.x < -halfWidth || flyer.x > visibleWidth + halfWidth)) {
+            flyer.exitNotified = true
+            onActorExited(flyer.id)
+          }
+          continue
+        }
         if (flyer.created && !flyer.entranceStarted) {
           if (flyer.element.dataset.positionReady === 'true' && flyer.element.dataset.entranceReady === 'true') {
             flyer.entranceStarted = true
@@ -350,7 +384,7 @@ export function useSkyWanderers(
           const nextX = flyer.x + dx / distance * step
           const nextY = flyer.y + dy / distance * step
           const blocked = flyers.some((other) => {
-            if (other === flyer) return false
+            if (other === flyer || other.leaving) return false
             const gap = gapFor(flyer, other)
             const currentDistance = Math.hypot(flyer.x - other.x, (flyer.y - other.y) * 1.2)
             const nextDistance = Math.hypot(nextX - other.x, (nextY - other.y) * 1.2)
@@ -390,6 +424,10 @@ export function useSkyWanderers(
         return
       }
       for (const flyer of flyers) {
+        if (flyer.leaving) {
+          setTransform(flyer, motionTime())
+          continue
+        }
         if (flyer.entering) {
           setTransform(flyer, motionTime())
           continue
@@ -448,7 +486,7 @@ export function useSkyWanderers(
         savedFlyers.set(flyer.id, state as FlyerState)
       }
     }
-  }, [creationKey, layerRef, sceneRef])
+  }, [creationKey, layerRef, sceneRef, onActorExited])
 
   useLayoutEffect(() => {
     if (paused) loopRef.current?.pause()

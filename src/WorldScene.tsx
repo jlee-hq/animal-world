@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getAnimal, getGeneratedAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
-import { setMotionPaused } from './motion'
+import { GROUND_LIMIT, SKY_LIMIT, setMotionPaused } from './motion'
 import { ForegroundFerns, SceneLife } from './SceneLife'
 import { useSkyWanderers } from './useSkyWanderers'
 import { useWanderers } from './useWanderers'
@@ -20,6 +20,8 @@ type Actor = {
   startY: number
   active: boolean
   created: boolean
+  hidden: boolean
+  leaving: boolean
   parts: Creation['parts']
 }
 
@@ -75,9 +77,12 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
       data-animal-id={actor.animalId}
       data-created={actor.created}
       data-dino-id={actor.id}
+      data-hidden={actor.hidden}
+      data-leaving={actor.leaving}
       data-entrance-ready={actor.created ? partsReady : undefined}
       data-start-x={actor.startX}
       data-start-y={actor.startY}
+      visibility={actor.hidden ? 'hidden' : undefined}
       key={actor.id}
       transform={initialTransform}
     >
@@ -194,66 +199,62 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
   )
 }
 
-export function WorldScene({ creations, ambient, paused }: { creations: Creation[]; ambient: AmbientAnimal[]; paused: boolean }) {
+export function WorldScene({
+  creations,
+  ambient,
+  evictedAmbientIds,
+  leavingIds,
+  onActorExited,
+  paused,
+  narrow,
+}: {
+  creations: Creation[]
+  ambient: AmbientAnimal[]
+  evictedAmbientIds: string[]
+  leavingIds: string[]
+  onActorExited: (id: string) => void
+  paused: boolean
+  narrow: boolean
+}) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const groundLayerRef = useRef<SVGGElement>(null)
   const skyLayerRef = useRef<SVGGElement>(null)
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
-  const visibleAmbient = narrow ? ambient.filter((animal) => animal.animalId !== 'trex') : ambient
-  const creationKey = [...creations.map((creation) => creation.id), ...visibleAmbient.map((animal) => animal.id)].join('|')
-  const groundCreations = creations.filter((creation) => getAnimal(creation.animalId).habitat === 'ground')
-  const skyCreations = creations.filter((creation) => getAnimal(creation.animalId).habitat === 'sky')
-  const groundAmbient = visibleAmbient.filter((animal) => getAnimal(animal.animalId).habitat === 'ground')
-  const skyAmbient = visibleAmbient.filter((animal) => getAnimal(animal.animalId).habitat === 'sky')
-  const groundActiveFrom = Math.max(0, groundCreations.length - 10)
-  const skyActiveFrom = Math.max(0, skyCreations.length - 4)
-  const groundActors: Actor[] = [
-    ...groundAmbient.map((animal, index) => ({
-      id: animal.id,
-      animalId: animal.animalId,
-      parts: animal.parts,
-      startX: [250, 500, 750][index] ?? 500,
-      startY: [440, 475, 505][index] ?? 470,
-      active: true,
-      created: false,
-    })),
-    ...groundCreations.map((creation, index) => ({
-      id: creation.id,
-      animalId: creation.animalId,
-      parts: creation.parts,
-      startX: 400 + (index % 4) * 48,
-      startY: 430 + (index % 3) * 24,
-      active: index >= groundActiveFrom,
-      created: true,
-    })),
+  const leaving = new Set(leavingIds)
+  const ambientMembers = ambient.filter((animal) => !evictedAmbientIds.includes(animal.id))
+  const groundMembers = [
+    ...ambientMembers.filter((animal) => getAnimal(animal.animalId).habitat === 'ground'),
+    ...creations.filter((creation) => getAnimal(creation.animalId).habitat === 'ground'),
   ]
-  const skyActors: Actor[] = [
-    ...skyAmbient.map((animal, index) => ({
-      id: animal.id,
-      animalId: animal.animalId,
-      parts: animal.parts,
-      startX: 330 + index * 260,
-      startY: 90 + index * 65,
-      active: true,
-      created: false,
-    })),
-    ...skyCreations.map((creation, index) => ({
-      id: creation.id,
-      animalId: creation.animalId,
-      parts: creation.parts,
-      startX: 400 + (index % 3) * 70,
-      startY: 95 + (index % 3) * 35,
-      active: index >= skyActiveFrom,
-      created: true,
-    })),
+  const skyMembers = [
+    ...ambientMembers.filter((animal) => getAnimal(animal.animalId).habitat === 'sky'),
+    ...creations.filter((creation) => getAnimal(creation.animalId).habitat === 'sky'),
   ]
-
-  useEffect(() => {
-    const preference = window.matchMedia('(max-width: 599px)')
-    const update = () => setNarrow(preference.matches)
-    preference.addEventListener('change', update)
-    return () => preference.removeEventListener('change', update)
-  }, [])
+  const groundActive = groundMembers.filter((member) => !leaving.has(member.id)).slice(-GROUND_LIMIT)
+  const groundLeaving = groundMembers.filter((member) => leaving.has(member.id))
+  const skyActive = skyMembers.filter((member) => !leaving.has(member.id)).slice(-SKY_LIMIT)
+  const skyLeaving = skyMembers.filter((member) => leaving.has(member.id))
+  const buildActors = (members: Array<AmbientAnimal | Creation>, habitat: 'ground' | 'sky'): Actor[] => members.map((member, index) => {
+    const created = !member.id.startsWith('ambient-')
+    const isLeaving = leaving.has(member.id)
+    return {
+      id: member.id,
+      animalId: member.animalId,
+      parts: member.parts,
+      startX: habitat === 'ground'
+        ? created ? 400 + (index % 4) * 48 : [250, 500, 750, 650][index] ?? 500
+        : created ? 400 + (index % 3) * 70 : 330 + index * 260,
+      startY: habitat === 'ground'
+        ? created ? 430 + (index % 3) * 24 : [440, 475, 505, 465][index] ?? 470
+        : created ? 95 + (index % 3) * 35 : 90 + index * 65,
+      active: true,
+      created,
+      hidden: habitat === 'ground' && narrow && groundActive.length === GROUND_LIMIT && !isLeaving && member.id === groundActive[0]?.id,
+      leaving: isLeaving,
+    }
+  })
+  const groundActors = [...buildActors(groundActive, 'ground'), ...buildActors(groundLeaving, 'ground')]
+  const skyActors = [...buildActors(skyActive, 'sky'), ...buildActors(skyLeaving, 'sky')]
+  const creationKey = [...groundActors, ...skyActors].map((actor) => `${actor.id}:${actor.leaving}:${actor.hidden}`).join('|')
 
   useLayoutEffect(() => {
     const svg = sceneRef.current?.querySelector('svg')
@@ -266,8 +267,8 @@ export function WorldScene({ creations, ambient, paused }: { creations: Creation
     }
   }, [paused])
 
-  useWanderers(sceneRef, groundLayerRef, creationKey, paused)
-  useSkyWanderers(sceneRef, skyLayerRef, creationKey, paused)
+  useWanderers(sceneRef, groundLayerRef, creationKey, paused, onActorExited)
+  useSkyWanderers(sceneRef, skyLayerRef, creationKey, paused, onActorExited)
 
   return (
     <div className="world-scene" ref={sceneRef}>
