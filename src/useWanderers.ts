@@ -30,6 +30,8 @@ type Wanderer = {
   mode: 'walk' | 'pause'
   pauseUntil: number
   facing: number
+  pendingFacing: number
+  pendingFacingDistance: number
   walkPhase: number
   legAngle: number
   active: boolean
@@ -168,6 +170,8 @@ export function useWanderers(
         mode: 'pause',
         pauseUntil: created ? Number.POSITIVE_INFINITY : now + randomBetween(0.3, 1.2) + index * 0.08,
         facing: 1,
+        pendingFacing: 0,
+        pendingFacingDistance: 0,
         walkPhase: Math.random() * Math.PI * 2,
         legAngle: 0,
         active: element.dataset.active === 'true',
@@ -319,8 +323,24 @@ export function useWanderers(
       const position = pickPosition(wanderer, currentBounds)
       wanderer.targetX = position.x
       wanderer.targetY = position.y
-      const dx = wanderer.targetX - wanderer.x
-      if (Math.abs(dx) > 1) wanderer.facing = Math.sign(dx)
+    }
+    const updateFacingDuringWalk = (wanderer: Wanderer, direction: number, horizontalDistance: number) => {
+      if (!direction || horizontalDistance <= 0) return
+      if (direction === wanderer.facing) {
+        wanderer.pendingFacing = 0
+        wanderer.pendingFacingDistance = 0
+        return
+      }
+      if (direction !== wanderer.pendingFacing) {
+        wanderer.pendingFacing = direction
+        wanderer.pendingFacingDistance = 0
+      }
+      wanderer.pendingFacingDistance += horizontalDistance
+      if (wanderer.pendingFacingDistance >= 8) {
+        wanderer.facing = direction
+        wanderer.pendingFacing = 0
+        wanderer.pendingFacingDistance = 0
+      }
     }
     const hasNearbyNeighbor = (wanderer: Wanderer) => wanderers.some((other) =>
       other !== wanderer
@@ -380,7 +400,6 @@ export function useWanderers(
           } else {
             wanderer.x += dx / distance * step
             wanderer.y += dy / distance * step
-            wanderer.facing = Math.sign(dx) || wanderer.facing
           }
           const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
           wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
@@ -451,7 +470,7 @@ export function useWanderers(
               wanderer.pauseUntil = now + randomBetween(0.4, 0.9)
             } else {
               walking = true
-              wanderer.facing = direction || wanderer.facing
+              updateFacingDuringWalk(wanderer, direction, Math.abs(dx / distance * step))
               wanderer.x = nextX
               wanderer.y = nextY
             }
@@ -512,7 +531,6 @@ export function useWanderers(
           const step = Math.min(gap - separation + 1, choice.space, 38 * MOTION_PACE * dt)
           if (step <= 0) break
           choice.actor.x += choice.direction * step
-          choice.actor.facing = choice.direction
           if (targetDistance >= gap) {
             choice.actor.targetX = targetX
             choice.actor.targetY = choice.actor.y

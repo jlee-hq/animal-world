@@ -24,6 +24,8 @@ type Flyer = {
   scale: number
   baseScale: number
   facing: number
+  pendingFacing: number
+  pendingFacingDistance: number
   phase: number
   mode: 'flap' | 'glide'
   modeUntil: number
@@ -114,6 +116,8 @@ export function useSkyWanderers(
         scale,
         baseScale,
         facing: 1,
+        pendingFacing: 0,
+        pendingFacingDistance: 0,
         phase: Math.random() * Math.PI * 2,
         mode: 'flap',
         modeUntil: now + randomBetween(2.2, 4),
@@ -164,6 +168,26 @@ export function useSkyWanderers(
       }
       return best
     }
+    const updateFacingDuringWalk = (flyer: Flyer, dx: number, distance: number, step: number) => {
+      const direction = Math.sign(dx)
+      const horizontalDistance = Math.abs(dx / distance * step)
+      if (!direction || horizontalDistance <= 0) return
+      if (direction === flyer.facing) {
+        flyer.pendingFacing = 0
+        flyer.pendingFacingDistance = 0
+        return
+      }
+      if (direction !== flyer.pendingFacing) {
+        flyer.pendingFacing = direction
+        flyer.pendingFacingDistance = 0
+      }
+      flyer.pendingFacingDistance += horizontalDistance
+      if (flyer.pendingFacingDistance >= 8) {
+        flyer.facing = direction
+        flyer.pendingFacing = 0
+        flyer.pendingFacingDistance = 0
+      }
+    }
 
     const ambient = flyers.filter((flyer) => !flyer.created && !restoredIds.has(flyer.id))
     ambient.forEach((flyer, index) => {
@@ -181,6 +205,8 @@ export function useSkyWanderers(
       flyer.y = target.y
       flyer.x = visibleWidth + ANIMAL_WIDTH * flyer.scale / 2 + 1
       flyer.facing = -1
+      flyer.pendingFacing = 0
+      flyer.pendingFacingDistance = 0
       flyer.entering = true
       flyer.speed *= 1.3
     }
@@ -223,7 +249,8 @@ export function useSkyWanderers(
         flyer.y = vertical.min + fraction * (vertical.max - vertical.min)
         flyer.targetX = flyer.x
         flyer.targetY = flyer.y
-        flyer.facing = 1
+        flyer.pendingFacing = 0
+        flyer.pendingFacingDistance = 0
       })
       for (const flyer of sorted) {
         const target = pickTarget(flyer, width)
@@ -290,7 +317,6 @@ export function useSkyWanderers(
             flyer.x += dx / distance * step
             flyer.y += dy / distance * step
           }
-          flyer.facing = -1
           const verticalDirection = dy / Math.max(1, distance)
           setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6 * MOTION_SWING)))
           continue
@@ -337,7 +363,7 @@ export function useSkyWanderers(
           } else {
             flyer.x = nextX
             flyer.y = nextY
-            flyer.facing = dx < 0 ? -1 : 1
+            updateFacingDuringWalk(flyer, dx, distance, step)
           }
         }
         const verticalDirection = dy / Math.max(1, distance)
