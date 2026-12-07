@@ -2,15 +2,29 @@ export type CutRegion = {
   cut: [[number, number], [number, number]]
   side: 1 | -1
   bbox?: [number, number, number, number]
+  overlap?: number
+  clip?: [number, number][]
+  clipBleed?: number
 }
 export type PartRegion = [number, number][] | CutRegion
+export type IdleMotion = {
+  amplitude: number
+  period: number
+  pattern: 'tailSwish' | 'headBump' | 'stretch'
+}
+export type BendSpec = {
+  steps: number
+  width: number
+}
 export type PartSpec = {
   id: string
   region: PartRegion
   pivot: { x: number; y: number }
-  motion: 'leg' | 'wing'
+  motion: 'leg' | 'wing' | 'idle'
   phase: number
   layer: 'behind' | 'front'
+  idle?: IdleMotion
+  bend?: BendSpec
   overlap?: number
 }
 
@@ -40,10 +54,37 @@ export const TRICERATOPS: AnimalSpec = {
   walkSpeed: 1,
   biped: false,
   parts: [
-    { id: 'legFarBack', region: [[300, 692], [457, 692], [457, 1024], [300, 1024]], pivot: { x: 394.5, y: 716 }, motion: 'leg', phase: 0, layer: 'behind' },
-    { id: 'legFarFront', region: [[979, 692], [1156, 692], [1156, 1024], [979, 1024]], pivot: { x: 1035, y: 716 }, motion: 'leg', phase: Math.PI, layer: 'behind' },
-    { id: 'legNearBack', region: [[457, 692], [613, 692], [613, 1024], [457, 1024]], pivot: { x: 526.5, y: 716 }, motion: 'leg', phase: Math.PI, layer: 'behind' },
-    { id: 'legNearFront', region: [[815, 692], [974, 692], [974, 1024], [815, 1024]], pivot: { x: 877, y: 716 }, motion: 'leg', phase: 0, layer: 'behind' },
+    {
+      id: 'head',
+      region: {
+        cut: [[1000, 540], [1180, 620]],
+        side: 1,
+        bbox: [0, 0, 1535, 1024],
+        overlap: 40,
+        clipBleed: 3,
+        clip: [
+          [1000, 540],
+          [982, 515],
+          [958, 490],
+          [940, 455],
+          [925, 420],
+          [925, -100],
+          [1700, -100],
+          [1700, 851],
+          [1180, 620],
+        ],
+      },
+      pivot: { x: 950, y: 320 },
+      motion: 'idle',
+      phase: 0,
+      layer: 'front',
+      idle: { amplitude: 8, period: 1.4, pattern: 'headBump' },
+      bend: { steps: 8, width: 180 },
+    },
+    { id: 'legFarBack', region: [[300, 692], [457, 692], [457, 1024], [300, 1024]], pivot: { x: 394.5, y: 716 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },
+    { id: 'legFarFront', region: [[979, 692], [1156, 692], [1156, 1024], [979, 1024]], pivot: { x: 1035, y: 716 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 24 },
+    { id: 'legNearBack', region: [[457, 692], [613, 692], [613, 1024], [457, 1024]], pivot: { x: 526.5, y: 716 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 24 },
+    { id: 'legNearFront', region: [[815, 692], [974, 692], [974, 1024], [815, 1024]], pivot: { x: 877, y: 716 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },
   ],
 }
 
@@ -88,6 +129,36 @@ export const STEGOSAURUS: AnimalSpec = {
   walkSpeed: 1,
   biped: false,
   parts: [
+    {
+      id: 'tail',
+      region: {
+        cut: [[650, 300], [340, 650]],
+        side: -1,
+        bbox: [0, 0, 1535, 1024],
+        overlap: 40,
+        clipBleed: 10,
+        clip: [
+          [650, 300],
+          [620, 280],
+          [600, 250],
+          [600, 220],
+          [610, 190],
+          [630, 160],
+          [700, 145],
+          [760, 110],
+          [900, -100],
+          [0, -100],
+          [0, 1100],
+          [340, 650],
+        ],
+      },
+      pivot: { x: 600, y: 356 },
+      motion: 'idle',
+      phase: 0,
+      layer: 'behind',
+      idle: { amplitude: 6, period: 2.4, pattern: 'tailSwish' },
+      bend: { steps: 8, width: 240 },
+    },
     { id: 'legFarBack', region: [[346, 716], [495, 716], [495, 1024], [346, 1024]], pivot: { x: 423.5, y: 740 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },
     { id: 'legNearBack', region: [[521, 716], [685, 716], [685, 1024], [521, 1024]], pivot: { x: 589.5, y: 740 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 24 },
     { id: 'legNearFront', region: [[855, 716], [1011, 716], [1011, 1024], [855, 1024]], pivot: { x: 921, y: 740 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },
@@ -106,6 +177,16 @@ export const BRACHIOSAURUS: AnimalSpec = {
   walkSpeed: 0.8,
   biped: false,
   parts: [
+    {
+      id: 'neck',
+      region: { cut: [[980, 480], [1170, 680]], side: 1, bbox: [0, 0, 1535, 1024], overlap: 40 },
+      pivot: { x: 1075, y: 580 },
+      motion: 'idle',
+      phase: 0,
+      layer: 'behind',
+      idle: { amplitude: 4, period: 9, pattern: 'stretch' },
+      bend: { steps: 8, width: 220 },
+    },
     { id: 'legFarBack', region: [[362, 816], [512, 816], [512, 1024], [362, 1024]], pivot: { x: 454, y: 840 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },
     { id: 'legNearBack', region: [[515, 816], [664, 816], [664, 1024], [515, 1024]], pivot: { x: 586.5, y: 840 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 24 },
     { id: 'legNearFront', region: [[878, 816], [1005, 816], [1005, 1024], [878, 1024]], pivot: { x: 938, y: 840 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 24 },

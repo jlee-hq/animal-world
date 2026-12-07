@@ -30,6 +30,22 @@ function contains(x: number, y: number, polygon: [number, number][]) {
   return inside
 }
 
+function distanceToPolygon(x: number, y: number, polygon: [number, number][]) {
+  let distance = Number.POSITIVE_INFINITY
+  for (let i = 0; i < polygon.length; i += 1) {
+    const [x1, y1] = polygon[i]
+    const [x2, y2] = polygon[(i + 1) % polygon.length]
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const lengthSquared = dx * dx + dy * dy
+    const t = lengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared))
+    distance = Math.min(distance, Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)))
+  }
+  return distance
+}
+
 function isCutRegion(region: PartRegion): region is CutRegion {
   return !Array.isArray(region)
 }
@@ -54,24 +70,33 @@ function makePartMask(
   let cutY = 0
   let cutDx = 0
   let cutDy = 0
+  let cutOverlap = 20
   if (cutRegion) {
     [[cutX, cutY], [cutDx, cutDy]] = cutRegion.cut
     cutDx -= cutX
     cutDy -= cutY
     cutLength = Math.hypot(cutDx, cutDy)
+    cutOverlap = cutRegion.overlap ?? cutOverlap
   }
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
       let bodySideDistance = 0
+      let clipBleedOverlap = false
       if (cutRegion) {
         const signedDistance = (((x + 0.5 - cutX) * cutDy - (y + 0.5 - cutY) * cutDx) / cutLength) * cutRegion.side
-        if (signedDistance < -20) continue
+        if (signedDistance < -cutOverlap) continue
+        if (cutRegion.clip && !contains(x + 0.5, y + 0.5, cutRegion.clip)) {
+          const clipDistance = distanceToPolygon(x + 0.5, y + 0.5, cutRegion.clip)
+          const allowedClipDistance = signedDistance < 0 ? cutOverlap : (cutRegion.clipBleed ?? 3)
+          if (clipDistance > allowedClipDistance) continue
+          clipBleedOverlap = signedDistance >= 0
+        }
         bodySideDistance = signedDistance
       } else if (!contains(x + 0.5, y + 0.5, polygon!)) continue
       const i = y * width + x
       const p = i * 4
       mask[p + 3] = alpha[p + 3]
-      if ((cutRegion && bodySideDistance < 0)
+      if ((cutRegion && bodySideDistance < 0) || clipBleedOverlap
         || (part.overlap && y < part.pivot.y && y >= part.pivot.y - part.overlap)) overlap[i] = 1
     }
   }

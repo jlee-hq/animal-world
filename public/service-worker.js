@@ -1,10 +1,10 @@
-const CACHE_NAME = 'little-wild-v14'
+const CACHE_NAME = 'little-wild-v17'
 // Resolve paths against the worker's own folder so the app works under any base path (e.g. GitHub Pages)
 const ROOT = new URL('./', self.location).href
 const ANIMAL_MASKS = {
-  triceratops: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
-  stegosaurus: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
-  brachiosaurus: ['body', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  triceratops: ['body', 'head', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  stegosaurus: ['body', 'tail', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
+  brachiosaurus: ['body', 'neck', 'legFarBack', 'legFarFront', 'legNearBack', 'legNearFront'],
   velociraptor: ['body', 'legFar', 'legNear'],
   trex: ['body', 'legFar', 'legNear', 'head', 'headRoar'],
   pteranodon: ['body', 'wingFar', 'wingNear'],

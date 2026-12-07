@@ -86,11 +86,49 @@ export const GENERATED_ANIMALS = {
         "file": "mask-body.webp",
         "bbox": [
           9,
-          80,
-          750,
-          347
+          133,
+          564,
+          294
         ],
         "layer": "body"
+      },
+      {
+        "id": "head",
+        "file": "mask-head.webp",
+        "bbox": [
+          460,
+          80,
+          299,
+          243
+        ],
+        "pivot": {
+          "x": 475,
+          "y": 160
+        },
+        "motion": "idle",
+        "phase": 0,
+        "idle": {
+          "amplitude": 8,
+          "period": 1.4,
+          "pattern": "headBump"
+        },
+        "bend": {
+          "steps": 8,
+          "width": 90,
+          "cut": [
+            [
+              500,
+              270
+            ],
+            [
+              590,
+              310
+            ]
+          ],
+          "side": 1,
+          "overlap": 20
+        },
+        "layer": "front"
       }
     ],
     "files": [
@@ -107,7 +145,8 @@ export const GENERATED_ANIMALS = {
       "mask-legFarFront.webp",
       "mask-legNearBack.webp",
       "mask-legNearFront.webp",
-      "mask-body.webp"
+      "mask-body.webp",
+      "mask-head.webp"
     ]
   },
   "stegosaurus": {
@@ -123,6 +162,44 @@ export const GENERATED_ANIMALS = {
     "lightHd": "light-hd.webp",
     "thumb": "thumb.webp",
     "parts": [
+      {
+        "id": "tail",
+        "file": "mask-tail.webp",
+        "bbox": [
+          16,
+          61,
+          363,
+          275
+        ],
+        "pivot": {
+          "x": 300,
+          "y": 178
+        },
+        "motion": "idle",
+        "phase": 0,
+        "idle": {
+          "amplitude": 6,
+          "period": 2.4,
+          "pattern": "tailSwish"
+        },
+        "bend": {
+          "steps": 8,
+          "width": 120,
+          "cut": [
+            [
+              325,
+              150
+            ],
+            [
+              170,
+              325
+            ]
+          ],
+          "side": -1,
+          "overlap": 20
+        },
+        "layer": "behind"
+      },
       {
         "id": "legFarBack",
         "file": "mask-legFarBack.webp",
@@ -195,9 +272,9 @@ export const GENERATED_ANIMALS = {
         "id": "body",
         "file": "mask-body.webp",
         "bbox": [
-          16,
+          161,
           61,
-          742,
+          597,
           372
         ],
         "layer": "body"
@@ -213,6 +290,7 @@ export const GENERATED_ANIMALS = {
       "light.webp",
       "light-hd.webp",
       "thumb.webp",
+      "mask-tail.webp",
       "mask-legFarBack.webp",
       "mask-legNearBack.webp",
       "mask-legNearFront.webp",
@@ -233,6 +311,44 @@ export const GENERATED_ANIMALS = {
     "lightHd": "light-hd.webp",
     "thumb": "thumb.webp",
     "parts": [
+      {
+        "id": "neck",
+        "file": "mask-neck.webp",
+        "bbox": [
+          464,
+          5,
+          275,
+          342
+        ],
+        "pivot": {
+          "x": 537.5,
+          "y": 290
+        },
+        "motion": "idle",
+        "phase": 0,
+        "idle": {
+          "amplitude": 4,
+          "period": 9,
+          "pattern": "stretch"
+        },
+        "bend": {
+          "steps": 8,
+          "width": 110,
+          "cut": [
+            [
+              490,
+              240
+            ],
+            [
+              585,
+              340
+            ]
+          ],
+          "side": 1,
+          "overlap": 20
+        },
+        "layer": "behind"
+      },
       {
         "id": "legFarBack",
         "file": "mask-legFarBack.webp",
@@ -306,9 +422,9 @@ export const GENERATED_ANIMALS = {
         "file": "mask-body.webp",
         "bbox": [
           26,
-          5,
-          713,
-          493
+          238,
+          549,
+          260
         ],
         "layer": "body"
       }
@@ -323,6 +439,7 @@ export const GENERATED_ANIMALS = {
       "light.webp",
       "light-hd.webp",
       "thumb.webp",
+      "mask-neck.webp",
       "mask-legFarBack.webp",
       "mask-legNearBack.webp",
       "mask-legNearFront.webp",
@@ -603,6 +720,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/triceratops/mask-legNearBack.webp",
   "animals/triceratops/mask-legNearFront.webp",
   "animals/triceratops/mask-body.webp",
+  "animals/triceratops/mask-head.webp",
   "animals/stegosaurus/original.webp",
   "animals/stegosaurus/original-hd.webp",
   "animals/stegosaurus/fixed.webp",
@@ -612,6 +730,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/stegosaurus/light.webp",
   "animals/stegosaurus/light-hd.webp",
   "animals/stegosaurus/thumb.webp",
+  "animals/stegosaurus/mask-tail.webp",
   "animals/stegosaurus/mask-legFarBack.webp",
   "animals/stegosaurus/mask-legNearBack.webp",
   "animals/stegosaurus/mask-legNearFront.webp",
@@ -626,6 +745,7 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/brachiosaurus/light.webp",
   "animals/brachiosaurus/light-hd.webp",
   "animals/brachiosaurus/thumb.webp",
+  "animals/brachiosaurus/mask-neck.webp",
   "animals/brachiosaurus/mask-legFarBack.webp",
   "animals/brachiosaurus/mask-legNearBack.webp",
   "animals/brachiosaurus/mask-legNearFront.webp",

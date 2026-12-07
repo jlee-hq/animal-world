@@ -12,6 +12,37 @@ const ANIMAL_HEIGHT = ANIMAL_WIDTH * IMAGE_HEIGHT / IMAGE_WIDTH
 const FOOT_Y = 434 * ANIMAL_WIDTH / IMAGE_WIDTH
 const WING_ROOT_PATCH_RADIUS = 110
 const WING_ROOT_PATCH_FEATHER = 15
+const BEND_OVERLAP = 6
+type RuntimeBend = NonNullable<ReturnType<typeof getGeneratedAnimal>['parts'][number]['bend']>
+
+function makeBendBands(bend: RuntimeBend) {
+  const [[x0, y0], [x1, y1]] = bend.cut
+  const dx = x1 - x0
+  const dy = y1 - y0
+  const length = Math.hypot(dx, dy)
+  const tangentX = dx / length
+  const tangentY = dy / length
+  const normalX = (dy / length) * bend.side
+  const normalY = (-dx / length) * bend.side
+  const bandWidth = bend.width / bend.steps
+  const extent = 4000
+  return Array.from({ length: bend.steps + 1 }, (_, index) => {
+    const lower = index === 0 ? -bend.overlap : index * bandWidth - BEND_OVERLAP
+    const upper = index === bend.steps ? 2000 : (index + 1) * bandWidth
+    const point = (along: number, distance: number) =>
+      `${x0 + tangentX * along + normalX * distance},${y0 + tangentY * along + normalY * distance}`
+    return {
+      index,
+      fraction: (index + 1) / (bend.steps + 1),
+      points: [
+        point(-extent, lower),
+        point(extent, lower),
+        point(extent, upper),
+        point(-extent, upper),
+      ].join(' '),
+    }
+  })
+}
 
 type Actor = {
   id: string
@@ -97,6 +128,8 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
               const imageY = part.fullImage ? 0 : part.y
               const imageWidth = part.fullImage ? IMAGE_WIDTH : part.w
               const imageHeight = part.fullImage ? IMAGE_HEIGHT : part.h
+              const bend = spec?.bend
+              const bendBands = bend ? makeBendBands(bend) : []
               return (
                 <g key={part.id}>
                   {part.mask && (
@@ -171,25 +204,72 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
                       </g>
                     </>
                   )}
-                  <g
-                    data-motion={spec?.motion}
-                    data-part-id={part.id}
-                    data-phase={spec?.phase}
-                    data-pivot={spec?.pivot ? `${spec.pivot.x},${spec.pivot.y}` : part.pivot ? `${part.pivot.x},${part.pivot.y}` : undefined}
-                    data-walk-part={spec?.motion === 'leg' ? part.id : undefined}
-                    opacity={part.id === 'headRoar' ? 0 : undefined}
-                    transform={part.pivot ? `rotate(0 ${part.pivot.x} ${part.pivot.y})` : undefined}
-                    mask={part.mask ? `url(#${partMaskId})` : undefined}
-                  >
-                    <image
-                      href={part.image}
-                      x={imageX}
-                      y={imageY}
-                      width={imageWidth}
-                      height={imageHeight}
-                      preserveAspectRatio="none"
-                    />
-                  </g>
+                  {bend && spec?.pivot ? (
+                    <g
+                      data-idle-amplitude={spec.idle?.amplitude}
+                      data-idle-part="true"
+                      data-idle-pattern={spec.idle?.pattern}
+                      data-idle-period={spec.idle?.period}
+                      data-part-id={part.id}
+                      data-pivot={`${spec.pivot.x},${spec.pivot.y}`}
+                      data-motion={spec.motion}
+                    >
+                      <defs>
+                        {bendBands.map((band) => (
+                          <clipPath
+                            clipPathUnits="userSpaceOnUse"
+                            id={`${partMaskId}-bend-${band.index}`}
+                            key={band.index}
+                          >
+                            <polygon points={band.points} />
+                          </clipPath>
+                        ))}
+                      </defs>
+                      {[...bendBands].reverse().map((band) => (
+                        <g
+                          clipPath={`url(#${partMaskId}-bend-${band.index})`}
+                          data-bend-band={band.index}
+                          data-bend-fraction={band.fraction}
+                          key={band.index}
+                          mask={part.mask ? `url(#${partMaskId})` : undefined}
+                          transform={`rotate(0 ${spec.pivot!.x} ${spec.pivot!.y})`}
+                        >
+                          <image
+                            href={part.image}
+                            x={imageX}
+                            y={imageY}
+                            width={imageWidth}
+                            height={imageHeight}
+                            preserveAspectRatio="none"
+                          />
+                        </g>
+                      ))}
+                    </g>
+                  ) : (
+                    <g
+                      data-motion={spec?.motion}
+                      data-part-id={part.id}
+                      data-phase={spec?.phase}
+                      data-idle-amplitude={spec?.idle?.amplitude}
+                      data-idle-pattern={spec?.idle?.pattern}
+                      data-idle-period={spec?.idle?.period}
+                      data-pivot={spec?.pivot ? `${spec.pivot.x},${spec.pivot.y}` : part.pivot ? `${part.pivot.x},${part.pivot.y}` : undefined}
+                      data-idle-part={spec?.motion === 'idle' ? 'true' : undefined}
+                      data-walk-part={spec?.motion === 'leg' ? part.id : undefined}
+                      opacity={part.id === 'headRoar' ? 0 : undefined}
+                      transform={part.pivot ? `rotate(0 ${part.pivot.x} ${part.pivot.y})` : undefined}
+                      mask={part.mask ? `url(#${partMaskId})` : undefined}
+                    >
+                      <image
+                        href={part.image}
+                        x={imageX}
+                        y={imageY}
+                        width={imageWidth}
+                        height={imageHeight}
+                        preserveAspectRatio="none"
+                      />
+                    </g>
+                  )}
                 </g>
               )
             })}

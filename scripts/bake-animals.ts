@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { ANIMAL_SPECS, type AnimalId, type AnimalSpec, type PartSpec } from '../src/animalSpecs.ts'
+import { ANIMAL_SPECS, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion, type PartSpec } from '../src/animalSpecs.ts'
 import { deriveLayers, type PixelBounds } from '../src/deriveLayers.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -17,8 +17,14 @@ type GeneratedPart = {
   file: string
   bbox: PixelBounds
   pivot?: { x: number; y: number }
-  motion?: 'leg' | 'wing'
+  motion?: 'leg' | 'wing' | 'idle'
   phase?: number
+  idle?: IdleMotion
+  bend?: BendSpec & {
+    cut: [[number, number], [number, number]]
+    side: 1 | -1
+    overlap: number
+  }
   layer: 'behind' | 'body' | 'front'
 }
 
@@ -186,10 +192,15 @@ function scalePart(part: PartSpec): PartSpec {
         ...part.region,
         cut: part.region.cut.map(point) as [[number, number], [number, number]],
         bbox: part.region.bbox?.map((value) => value * 0.5) as [number, number, number, number] | undefined,
+        overlap: part.region.overlap === undefined ? undefined : part.region.overlap * 0.5,
+        clip: part.region.clip?.map(point),
+        clipBleed: part.region.clip ? (part.region.clipBleed ?? 3) * 0.5 : undefined,
       }
+  const bend = part.bend ? { ...part.bend, width: part.bend.width * 0.5 } : undefined
   return {
     ...part,
     region,
+    bend,
     pivot: { x: part.pivot.x * 0.5, y: part.pivot.y * 0.5 },
     overlap: part.overlap === undefined ? undefined : part.overlap * 0.5,
   }
@@ -375,6 +386,15 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
         pivot: part.pivot,
         motion: part.motion,
         phase: part.phase,
+        ...(part.idle ? { idle: part.idle } : {}),
+        ...(part.bend && !Array.isArray(part.region) ? {
+          bend: {
+            ...part.bend,
+            cut: part.region.cut,
+            side: part.region.side,
+            overlap: part.region.overlap ?? 20,
+          },
+        } : {}),
       }),
       layer: part.layer,
     })

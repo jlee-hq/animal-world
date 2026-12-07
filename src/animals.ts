@@ -1,4 +1,4 @@
-import { ANIMAL_SPECS, BRACHIOSAURUS, PTERANODON, STEGOSAURUS, TREX, TRICERATOPS, type AnimalId, type AnimalSpec } from './animalSpecs'
+import { ANIMAL_SPECS, BRACHIOSAURUS, PTERANODON, STEGOSAURUS, TREX, TRICERATOPS, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion } from './animalSpecs'
 import { GENERATED_ANIMALS } from './animals.generated'
 
 export type { AnimalId, PartSpec } from './animalSpecs'
@@ -10,8 +10,14 @@ export type GeneratedPart = {
   file: string
   bbox: PixelBounds
   pivot?: { x: number; y: number }
-  motion?: 'leg' | 'wing'
+  motion?: 'leg' | 'wing' | 'idle'
   phase?: number
+  idle?: IdleMotion
+  bend?: BendSpec & {
+    cut: [[number, number], [number, number]]
+    side: 1 | -1
+    overlap: number
+  }
   layer: 'behind' | 'body' | 'front'
 }
 type GeneratedAnimal = {
