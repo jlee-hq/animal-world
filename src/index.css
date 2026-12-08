@@ -19,8 +19,6 @@
 * { box-sizing: border-box; }
 
 html { height: 100vh; height: 100dvh; overflow: hidden; background: var(--paper); overscroll-behavior: none; }
-html:fullscreen { background: var(--paper); }
-html:fullscreen::backdrop { background: var(--paper); }
 
 body {
   min-width: 320px;

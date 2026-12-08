@@ -29,12 +29,9 @@ type GeneratedAnimal = {
   fixedHd: string
   shade: string
   shadeHd: string
-  light: string
-  lightHd: string
   roarOriginal?: string
   roarFixed?: string
   roarShade?: string
-  roarLight?: string
   thumb: string
   teal?: string
   parts: GeneratedPart[]
@@ -44,7 +41,6 @@ export type HdColorLayers = {
   original: HTMLImageElement
   fixed: HTMLImageElement
   shade: HTMLImageElement
-  light: HTMLImageElement
 }
 
 export type RasterPartImage = {
@@ -67,7 +63,6 @@ export type DerivedAnimal = {
   fixed: HTMLImageElement
   fixedHd: HTMLImageElement | null
   shade: HTMLImageElement
-  light: HTMLImageElement
   parts: GeneratedPart[]
   masks: Map<AnimalPartId, HTMLImageElement>
   loadMasks: () => Promise<void>
@@ -131,11 +126,10 @@ function canvasBlob(target: HTMLCanvasElement) {
 
 export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
   const generated = manifest[animal.id]
-  const [original, fixed, shade, light] = await Promise.all([
+  const [original, fixed, shade] = await Promise.all([
     loadImage(animalAssetUrl(animal.id, generated.original)),
     loadImage(animalAssetUrl(animal.id, generated.fixed)),
     loadImage(animalAssetUrl(animal.id, generated.shade)),
-    loadImage(animalAssetUrl(animal.id, generated.light)),
   ])
   const masks = new Map<AnimalPartId, HTMLImageElement>()
   let masksPromise: Promise<void> | null = null
@@ -149,7 +143,6 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
     fixed,
     fixedHd: null,
     shade,
-    light,
     parts: generated.parts,
     masks,
     loadMasks() {
@@ -166,13 +159,12 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
           loadImage(animalAssetUrl(animal.id, generated.originalHd)),
           loadImage(animalAssetUrl(animal.id, generated.fixedHd)),
           loadImage(animalAssetUrl(animal.id, generated.shadeHd)),
-          loadImage(animalAssetUrl(animal.id, generated.lightHd)),
-        ]).then(([hdOriginal, hdFixed, hdShade, hdLight]) => {
+        ]).then(([hdOriginal, hdFixed, hdShade]) => {
           if (disposed) {
-            for (const image of [hdOriginal, hdFixed, hdShade, hdLight]) image.src = ''
+            for (const image of [hdOriginal, hdFixed, hdShade]) image.src = ''
             throw new Error('Animal assets have been disposed')
           }
-          hdLayers = { original: hdOriginal, fixed: hdFixed, shade: hdShade, light: hdLight }
+          hdLayers = { original: hdOriginal, fixed: hdFixed, shade: hdShade }
           asset.fixedHd = hdFixed
           return hdLayers
         })
@@ -181,7 +173,7 @@ export async function loadAnimal(animal: RasterAnimal): Promise<DerivedAnimal> {
     },
     dispose() {
       disposed = true
-      for (const image of [original, fixed, asset.fixedHd, shade, light, ...Object.values(hdLayers ?? {}), ...masks.values()]) {
+      for (const image of [original, fixed, asset.fixedHd, shade, ...Object.values(hdLayers ?? {}), ...masks.values()]) {
         if (image) image.src = ''
       }
       hdLayers = null
@@ -205,7 +197,6 @@ export function composeDerived(
     layers?: {
       original: CanvasImageSource
       shade: CanvasImageSource
-      light: CanvasImageSource
     }
     paintClipped?: boolean
   } = {},
@@ -235,10 +226,6 @@ export function composeDerived(
   }
   ctx.globalCompositeOperation = 'multiply'
   ctx.drawImage(options.layers?.shade ?? derived.shade, 0, 0, width, height)
-  ctx.globalCompositeOperation = 'screen'
-  ctx.globalAlpha = 0.5
-  ctx.drawImage(options.layers?.light ?? derived.light, 0, 0, width, height)
-  ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
   if (options.outline !== null) ctx.drawImage(options.outline ?? derived.fixed, 0, 0, width, height)
   return output
@@ -290,16 +277,15 @@ function ambientParts(animal: RasterAnimal, imageFile: string): RasterPartImage[
 
 export async function loadRoarLayers(animal: RasterAnimal) {
   const generated = manifest[animal.id]
-  if (!generated.roarOriginal || !generated.roarFixed || !generated.roarShade || !generated.roarLight) {
+  if (!generated.roarOriginal || !generated.roarFixed || !generated.roarShade) {
     throw new Error(`No roar layers for ${animal.id}`)
   }
-  const [original, fixed, shade, light] = await Promise.all([
+  const [original, fixed, shade] = await Promise.all([
     loadImage(animalAssetUrl(animal.id, generated.roarOriginal)),
     loadImage(animalAssetUrl(animal.id, generated.roarFixed)),
     loadImage(animalAssetUrl(animal.id, generated.roarShade)),
-    loadImage(animalAssetUrl(animal.id, generated.roarLight)),
   ])
-  return { original, fixed, shade, light }
+  return { original, fixed, shade }
 }
 
 export function prepareAmbientAssets(includeTrex: boolean): AmbientAnimal[] {

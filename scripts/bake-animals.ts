@@ -35,11 +35,9 @@ type GeneratedAnimal = {
   fixed: string
   fixedHd: string
   shade: string
-  light: string
   roarOriginal?: string
   roarFixed?: string
   roarShade?: string
-  roarLight?: string
   thumb: string
   teal?: string
   parts: GeneratedPart[]
@@ -244,9 +242,6 @@ function tintLayers(alpha: Uint8ClampedArray, layers: ReturnType<typeof deriveLa
     const shadeAlpha = layers.shade[i + 3] / 255
     const shade = layers.shade[i] / 255
     color = color.map((channel) => channel * (1 - shadeAlpha + shadeAlpha * shade))
-    const lightAlpha = layers.light[i + 3] / 510
-    const light = layers.light[i] / 255
-    color = color.map((channel) => channel * (1 - lightAlpha) + (1 - (1 - channel) * (1 - light)) * lightAlpha)
     const fixedAlpha = layers.fixed[i + 3] / 255
     for (let channel = 0; channel < 3; channel += 1) {
       const value = layers.fixed[i + channel] * fixedAlpha + color[channel] * 255 * (1 - fixedAlpha)
@@ -338,16 +333,14 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
     }
   }
 
-  const files = ['original.webp', 'original-hd.webp', 'fixed.webp', 'fixed-hd.webp', 'shade.webp', 'shade-hd.webp', 'light.webp', 'light-hd.webp', 'thumb.webp']
+  const files = ['original.webp', 'original-hd.webp', 'fixed.webp', 'fixed-hd.webp', 'shade.webp', 'shade-hd.webp', 'thumb.webp']
   await Promise.all([
     writeRgba(path.join(targetDirectory, 'original.webp'), normalizedOriginal, WIDTH, HEIGHT),
     writeRgba(path.join(targetDirectory, 'original-hd.webp'), normalizedOriginalHd, hdInfo.width, hdInfo.height, false, 90),
     writeRgba(path.join(targetDirectory, 'fixed.webp'), layers.fixed, WIDTH, HEIGHT, true),
     writeRgba(path.join(targetDirectory, 'fixed-hd.webp'), hdLayers.fixed, hdInfo.width, hdInfo.height, true),
     writeRgba(path.join(targetDirectory, 'shade-hd.webp'), hdLayers.shade, hdInfo.width, hdInfo.height, false, 90),
-    writeRgba(path.join(targetDirectory, 'light-hd.webp'), hdLayers.light, hdInfo.width, hdInfo.height, false, 90),
     writeRgba(path.join(targetDirectory, 'shade.webp'), layers.shade, WIDTH, HEIGHT),
-    writeRgba(path.join(targetDirectory, 'light.webp'), layers.light, WIDTH, HEIGHT),
     sharp(source).resize({ width: 320 }).webp({ quality: 82, alphaQuality: 100 }).toFile(path.join(targetDirectory, 'thumb.webp')),
   ])
   if (roarLayers && roarOriginal) {
@@ -355,9 +348,8 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
       writeRgba(path.join(targetDirectory, 'roar-original.webp'), roarOriginal, WIDTH, HEIGHT),
       writeRgba(path.join(targetDirectory, 'roar-fixed.webp'), roarLayers.fixed, WIDTH, HEIGHT, true),
       writeRgba(path.join(targetDirectory, 'roar-shade.webp'), roarLayers.shade, WIDTH, HEIGHT),
-      writeRgba(path.join(targetDirectory, 'roar-light.webp'), roarLayers.light, WIDTH, HEIGHT),
     ])
-    files.push('roar-original.webp', 'roar-fixed.webp', 'roar-shade.webp', 'roar-light.webp')
+    files.push('roar-original.webp', 'roar-fixed.webp', 'roar-shade.webp')
   }
 
   if (spec.id === 'pteranodon') {
@@ -417,9 +409,7 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
     fixedHd: 'fixed-hd.webp',
     shade: 'shade.webp',
     shadeHd: 'shade-hd.webp',
-    light: 'light.webp',
-    lightHd: 'light-hd.webp',
-    ...(roarLayers ? { roarOriginal: 'roar-original.webp', roarFixed: 'roar-fixed.webp', roarShade: 'roar-shade.webp', roarLight: 'roar-light.webp' } : {}),
+    ...(roarLayers ? { roarOriginal: 'roar-original.webp', roarFixed: 'roar-fixed.webp', roarShade: 'roar-shade.webp' } : {}),
     thumb: 'thumb.webp',
     ...(spec.id === 'pteranodon' ? { teal: 'teal.webp' } : {}),
     parts,

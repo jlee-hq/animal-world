@@ -9,11 +9,9 @@ type ScaledLayerCache = {
   height: number
   original: HTMLCanvasElement
   shade: HTMLCanvasElement
-  light: HTMLCanvasElement
   outline: HTMLCanvasElement
   originalSource: CanvasImageSource | null
   shadeSource: CanvasImageSource | null
-  lightSource: CanvasImageSource | null
   outlineSource: CanvasImageSource | null
 }
 const WIDTH = 600
@@ -149,29 +147,24 @@ export function ColoringCanvas({
         height: 0,
         original: document.createElement('canvas'),
         shade: document.createElement('canvas'),
-        light: document.createElement('canvas'),
         outline: document.createElement('canvas'),
         originalSource: null,
         shadeSource: null,
-        lightSource: null,
         outlineSource: null,
       }
       scaledLayersRef.current = layers
     }
     const originalSource = hdLayers?.original ?? derived.original
     const shadeSource = hdLayers?.shade ?? derived.shade
-    const lightSource = hdLayers?.light ?? derived.light
     if (layers.derived !== derived || layers.width !== width || layers.height !== height
-      || layers.originalSource !== originalSource || layers.shadeSource !== shadeSource || layers.lightSource !== lightSource) {
+      || layers.originalSource !== originalSource || layers.shadeSource !== shadeSource) {
       if (!drawScaledLayer(originalSource, layers.original, width, height)
-        || !drawScaledLayer(shadeSource, layers.shade, width, height)
-        || !drawScaledLayer(lightSource, layers.light, width, height)) return
+        || !drawScaledLayer(shadeSource, layers.shade, width, height)) return
       layers.derived = derived
       layers.width = width
       layers.height = height
       layers.originalSource = originalSource
       layers.shadeSource = shadeSource
-      layers.lightSource = lightSource
       layers.outlineSource = null
     }
     const outlineSource = fixedHd ?? derived.fixed

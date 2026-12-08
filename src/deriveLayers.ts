@@ -5,9 +5,17 @@ export type DerivedLayers = {
   alpha: Uint8ClampedArray
   fixed: Uint8ClampedArray
   shade: Uint8ClampedArray
-  light: Uint8ClampedArray
   masks: Record<string, Uint8ClampedArray>
   bboxes: Record<string, PixelBounds>
+}
+
+const SHADE_T0 = 0.70
+const SHADE_T1 = 0.82
+
+function softenedShadeRatio(ratio: number) {
+  if (ratio <= SHADE_T0) return ratio
+  if (ratio >= SHADE_T1) return 1
+  return SHADE_T0 + ((ratio - SHADE_T0) / (SHADE_T1 - SHADE_T0)) * (1 - SHADE_T0)
 }
 
 type FlatArea = {
@@ -376,7 +384,6 @@ export function deriveLayers(
 
   const fixed = new Uint8ClampedArray(source.length)
   const shade = new Uint8ClampedArray(source.length)
-  const light = new Uint8ClampedArray(source.length)
   const fixedPixelMask = new Uint8Array(length)
   const ringMask = new Uint8Array(length)
   for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
@@ -406,12 +413,9 @@ export function deriveLayers(
     } else {
       const pixelRef = detail[i] ? detailRef : legacyFarShade[i] ? farRef : ref
       const ratio = Math.min(1, luminance[i] / Math.max(1, pixelRef))
-      const shadeValue = flatAreaMask[i] ? 255 : Math.round(ratio * 255)
+      const shadeValue = flatAreaMask[i] ? 255 : Math.round(softenedShadeRatio(ratio) * 255)
       target[p] = target[p + 1] = target[p + 2] = shadeValue
       target[p + 3] = a
-      const highlight = detail[i] ? 0 : Math.max(0, (luminance[i] - ref) / Math.max(1, 255 - ref))
-      light[p] = light[p + 1] = light[p + 2] = Math.round(highlight * 255)
-      light[p + 3] = a
     }
   }
 
@@ -438,8 +442,6 @@ export function deriveLayers(
     const neighbor = nearest * 4
     shade[p] = shade[p + 1] = shade[p + 2] = shade[neighbor]
     shade[p + 3] = source[p + 3]
-    light[p] = light[p + 1] = light[p + 2] = light[neighbor]
-    light[p + 3] = source[p + 3]
   }
 
   const masks: Record<string, Uint8ClampedArray> = {}
@@ -448,5 +450,5 @@ export function deriveLayers(
     masks[id] = mask
     bboxes[id] = findBounds(mask, width, height)
   }
-  return { alpha, fixed, shade, light, masks, bboxes }
+  return { alpha, fixed, shade, masks, bboxes }
 }
