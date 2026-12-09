@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getAnimal, getGeneratedAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
 import { setMotionPaused } from './motion'
 import { useSkyWanderers } from './useSkyWanderers'
@@ -285,7 +285,7 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
   )
 }
 
-export function WorldScene({
+export const WorldScene = memo(function WorldScene({
   world,
   creations,
   ambient,
@@ -391,4 +391,4 @@ export function WorldScene({
       <div className="scene-vignette" />
     </div>
   )
-}
+})

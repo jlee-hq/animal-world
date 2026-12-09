@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { composeDerived, getAnimal, loadAnimal, loadRoarLayers, splitAnimal, type DerivedAnimal, type HdColorLayers, type RasterAnimal, type RasterPartImage } from './animals'
 
 type Point = { x: number; y: number }
-type Stroke = { color: string; points: Point[] }
+export type Stroke = { color: string; points: Point[] }
+export type ColoringControls = { undo: () => void; getStrokes: () => Stroke[] }
 type ScaledLayerCache = {
   derived: DerivedAnimal
   width: number
@@ -87,12 +88,14 @@ export function ColoringCanvas({
   color,
   animal,
   derived,
-  onRelease,
+  controlsRef,
+  onCanUndoChange,
 }: {
   color: string
   animal: RasterAnimal
   derived: DerivedAnimal
-  onRelease: (animalId: RasterAnimal['id'], parts: RasterPartImage[]) => void
+  controlsRef: RefObject<ColoringControls | null>
+  onCanUndoChange: (canUndo: boolean) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const paintCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -100,8 +103,16 @@ export function ColoringCanvas({
   const scaledLayersRef = useRef<ScaledLayerCache | null>(null)
   const activePointer = useRef<number | null>(null)
   const frameRef = useRef(0)
-  const [strokes, setStrokes] = useState<Stroke[]>([])
   const [loadedHd, setLoadedHd] = useState<{ derived: DerivedAnimal; layers: HdColorLayers } | null>(null)
+  const [strokes, setStrokes] = useState<Stroke[]>([])
+  const canUndo = strokes.length > 0
+  useImperativeHandle(controlsRef, () => ({
+    undo: () => setStrokes((previous) => previous.slice(0, -1)),
+    getStrokes: () => strokes,
+  }), [strokes])
+  useEffect(() => {
+    onCanUndoChange(canUndo)
+  }, [canUndo, onCanUndoChange])
   const hdLayers = loadedHd?.derived === derived ? loadedHd.layers : null
   const fixedHd = hdLayers?.fixed ?? null
 
@@ -248,31 +259,17 @@ export function ColoringCanvas({
     activePointer.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
-  const release = async () => onRelease(animal.id, await createReleaseParts(strokes, animal, derived))
-
   return (
-    <>
-      <div className="drawing-stage">
-        <canvas
-          aria-label={`Draw anywhere to color your ${animal.name}`}
-          className="drawing-canvas"
-          onPointerDown={startStroke}
-          onPointerMove={continueStroke}
-          onPointerUp={endStroke}
-          onPointerCancel={endStroke}
-          ref={canvasRef}
-        />
-      </div>
-      <div className="editor-actions">
-        <button className="undo-button secondary-button" disabled={strokes.length === 0} onClick={() => setStrokes((previous) => previous.slice(0, -1))} type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 5 10l4-4M5 10h8a6 6 0 1 1 0 12h-2" /></svg>
-          Undo
-        </button>
-        <button className="release-button primary-button" onClick={release} type="button">
-          Release my friend
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
-        </button>
-      </div>
-    </>
+    <div className="drawing-stage">
+      <canvas
+        aria-label={`Draw anywhere to color your ${animal.name}`}
+        className="drawing-canvas"
+        onPointerDown={startStroke}
+        onPointerMove={continueStroke}
+        onPointerUp={endStroke}
+        onPointerCancel={endStroke}
+        ref={canvasRef}
+      />
+    </div>
   )
 }

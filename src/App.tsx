@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ColoringCanvas } from './ColoringCanvas'
+import { ColoringCanvas, createReleaseParts, type ColoringControls } from './ColoringCanvas'
 import { ANIMALS, getAnimal, loadAnimal, type AnimalId, type Creation, type DerivedAnimal, type RasterPartImage } from './animals'
 import { WorldScene } from './WorldScene'
 import { WORLD_CONFIGS, WORLD_LIST } from './worlds'
@@ -47,17 +47,21 @@ function BrandMark() {
 type PageHeaderProps = {
   back: { label: string; onClick: () => void }
   title: string
+  compactTitle?: string
   action?: ReactNode
 }
 
-function PageHeader({ back, title, action }: PageHeaderProps) {
+function PageHeader({ back, title, compactTitle, action }: PageHeaderProps) {
   return (
     <header className="page-header">
       <button aria-label={back.label} className="page-header-back secondary-button" onClick={back.onClick} type="button">
         <BackIcon />
         <span className="page-header-back-label">{back.label}</span>
       </button>
-      <h1 className="page-header-title" title={title}>{title}</h1>
+      <h1 className="page-header-title" title={title}>
+        <span className="page-header-title-full">{title}</span>
+        {compactTitle && <span className="page-header-title-compact">{compactTitle}</span>}
+      </h1>
       {action && <div className="page-header-action">{action}</div>}
     </header>
   )
@@ -69,9 +73,11 @@ function App() {
   const [openedWorlds, setOpenedWorlds] = useState<WorldId[]>([])
   const [color, setColor] = useState(palette[0].value)
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>('triceratops')
+  const [canUndo, setCanUndo] = useState(false)
   const [worldStates, setWorldStates] = useState<Record<WorldId, WorldState>>(initialWorldStates)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
   const [editorAssets, setEditorAssets] = useState<DerivedAnimal | null>(null)
+  const coloringControls = useRef<ColoringControls>(null)
   const creationsRef = useRef<Record<WorldId, Creation[]>>({ valley: [], ocean: [] })
   const ambientByWorld = useMemo(() => ({
     valley: WORLD_CONFIGS.valley.ambient,
@@ -79,6 +85,7 @@ function App() {
   }), [])
   const world = WORLD_CONFIGS[currentWorldId]
   const animal = getAnimal(selectedAnimalId)
+  const handleCanUndoChange = useCallback((nextCanUndo: boolean) => setCanUndo(nextCanUndo), [])
 
   useLayoutEffect(() => {
     creationsRef.current.valley = worldStates.valley.creations
@@ -86,7 +93,10 @@ function App() {
   }, [worldStates])
 
   const changeScreen = (next: Screen) => {
-    if (next !== 'color') setEditorAssets(null)
+    if (next !== 'color') {
+      setEditorAssets(null)
+      setCanUndo(false)
+    }
     setScreen(next)
   }
 
@@ -179,6 +189,11 @@ function App() {
   }, [ambientByWorld])
 
   const pickerAnimals = ANIMALS.filter((choice) => choice.world === currentWorldId)
+  const releaseCurrentAnimal = async () => {
+    if (!editorAssets) return
+    const parts = await createReleaseParts(coloringControls.current?.getStrokes() ?? [], animal, editorAssets)
+    releaseAnimal(animal.id, parts)
+  }
   return (
     <main className="app-shell">
       {screen === 'start' && (
@@ -218,20 +233,6 @@ function App() {
         const pageWorld = WORLD_CONFIGS[worldId]
         const state = worldStates[worldId]
         const paused = screen !== 'world' || currentWorldId !== worldId
-        const pageAmbient = pageWorld.ambient.filter((friend) => !state.evictedAmbientIds.includes(friend.id))
-        const groundCount = [
-          ...pageAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'ground'),
-          ...state.creations.filter((creation) => !state.leavingIds.includes(creation.id)
-            && getAnimal(creation.animalId).habitat === 'ground'),
-        ].filter((friend) => !state.leavingIds.includes(friend.id)).length
-        const skyCount = [
-          ...pageAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'sky'),
-          ...state.creations.filter((creation) => !state.leavingIds.includes(creation.id)
-            && getAnimal(creation.animalId).habitat === 'sky'),
-        ].filter((friend) => !state.leavingIds.includes(friend.id)).length
-        const pageRoamingCount = (narrow ? Math.min(groundCount, 4) : Math.min(groundCount, pageWorld.groundLimit))
-          + Math.min(skyCount, pageWorld.skyLimit)
-
         return (
           <section
             aria-hidden={paused}
@@ -262,10 +263,6 @@ function App() {
                   paused={paused}
                   narrow={narrow}
                 />
-                <div className="scene-friends-chip">
-                  <span aria-hidden="true" className="friend-dots"><i/><i/><i/></span>
-                  <span>{pageRoamingCount} friends roaming</span>
-                </div>
               </div>
             </div>
             <div className="world-portrait-action">
@@ -285,6 +282,7 @@ function App() {
           <div className="animal-choices">
             {pickerAnimals.map((choice) => (
               <button className="animal-choice" key={choice.id} onClick={() => {
+                setCanUndo(false)
                 setSelectedAnimalId(choice.id)
                 changeScreen('color')
               }} type="button">
@@ -299,15 +297,25 @@ function App() {
 
       {screen === 'color' && (
         <section className="page coloring-page">
-          <PageHeader back={{ label: 'Animals', onClick: () => changeScreen('picker') }} title={`Color your ${animal.name}`} />
+          <PageHeader
+            action={(
+              <button className="primary-button release-button" disabled={!editorAssets} onClick={() => void releaseCurrentAnimal()} type="button">
+                <span className="release-label-full">Release my friend</span>
+                <span className="release-label-compact">Release</span>
+                <ArrowIcon />
+              </button>
+            )}
+            back={{ label: 'Animals', onClick: () => changeScreen('picker') }}
+            compactTitle={animal.name}
+            title={`Color your ${animal.name}`}
+          />
           <div className="coloring-workspace">
             <div className="editor-card">
               {editorAssets
-                ? <ColoringCanvas animal={animal} derived={editorAssets} color={color} onRelease={releaseAnimal} />
+                ? <ColoringCanvas key={animal.id} animal={animal} derived={editorAssets} color={color} controlsRef={coloringControls} onCanUndoChange={handleCanUndoChange} />
                 : <p className="editor-loading">Preparing your {animal.name}…</p>}
             </div>
             <div className="palette-panel">
-              <div className="palette-copy"><strong>Pick a color</strong><span>Choose your favorite</span></div>
               <div className="swatches" role="group" aria-label="Color palette">
                 {palette.map((swatch) => (
                   <button
@@ -321,7 +329,10 @@ function App() {
                   />
                 ))}
               </div>
-              <span className="palette-selected">{palette.find((swatch) => swatch.value === color)?.name}</span>
+              <button className="undo-button secondary-button" disabled={!canUndo} onClick={() => coloringControls.current?.undo()} type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 5 10l4-4M5 10h8a6 6 0 1 1 0 12h-2" /></svg>
+                Undo
+              </button>
             </div>
           </div>
           <p className="coloring-footer">Your finished friend will come play in {world.name}.</p>
