@@ -676,6 +676,228 @@ export const GENERATED_ANIMALS = {
       "mask-body.webp",
       "mask-wingNear.webp"
     ]
+  },
+  "seaturtle": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "rearFlipper",
+        "file": "mask-rearFlipper.webp",
+        "bbox": [
+          54,
+          293,
+          127,
+          81
+        ],
+        "pivot": {
+          "x": 155,
+          "y": 310
+        },
+        "motion": "wing",
+        "phase": 0.15,
+        "motionAmplitude": 10,
+        "motionRate": 0.55,
+        "layer": "behind"
+      },
+      {
+        "id": "frontFlipper",
+        "file": "mask-frontFlipper.webp",
+        "bbox": [
+          360,
+          339,
+          169,
+          109
+        ],
+        "pivot": {
+          "x": 502,
+          "y": 325
+        },
+        "motion": "wing",
+        "phase": 1.25,
+        "motionAmplitude": 24,
+        "motionRate": 1.05,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          0,
+          25,
+          738,
+          451
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp",
+      "mask-rearFlipper.webp",
+      "mask-frontFlipper.webp",
+      "mask-body.webp"
+    ]
+  },
+  "crab": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "legLeft1",
+        "file": "mask-legLeft1.webp",
+        "bbox": [
+          98,
+          324,
+          68,
+          137
+        ],
+        "pivot": {
+          "x": 150,
+          "y": 325
+        },
+        "motion": "leg",
+        "phase": 0,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "legLeft2",
+        "file": "mask-legLeft2.webp",
+        "bbox": [
+          150,
+          321,
+          76,
+          140
+        ],
+        "pivot": {
+          "x": 202.5,
+          "y": 322.5
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "legLeft3",
+        "file": "mask-legLeft3.webp",
+        "bbox": [
+          215,
+          324,
+          71,
+          137
+        ],
+        "pivot": {
+          "x": 250,
+          "y": 325
+        },
+        "motion": "leg",
+        "phase": 0,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "legRight1",
+        "file": "mask-legRight1.webp",
+        "bbox": [
+          603,
+          324,
+          56,
+          137
+        ],
+        "pivot": {
+          "x": 618,
+          "y": 325
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "legRight2",
+        "file": "mask-legRight2.webp",
+        "bbox": [
+          536,
+          329,
+          69,
+          132
+        ],
+        "pivot": {
+          "x": 565.5,
+          "y": 330
+        },
+        "motion": "leg",
+        "phase": 0,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "legRight3",
+        "file": "mask-legRight3.webp",
+        "bbox": [
+          464,
+          349,
+          73,
+          114
+        ],
+        "pivot": {
+          "x": 518,
+          "y": 350
+        },
+        "motion": "leg",
+        "phase": 3.141592653589793,
+        "motionAmplitude": 14,
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          17,
+          9,
+          738,
+          453
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp",
+      "mask-legLeft1.webp",
+      "mask-legLeft2.webp",
+      "mask-legLeft3.webp",
+      "mask-legRight1.webp",
+      "mask-legRight2.webp",
+      "mask-legRight3.webp",
+      "mask-body.webp"
+    ]
   }
 } as const
 
@@ -754,5 +976,29 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/pteranodon/teal.webp",
   "animals/pteranodon/mask-wingFar.webp",
   "animals/pteranodon/mask-body.webp",
-  "animals/pteranodon/mask-wingNear.webp"
+  "animals/pteranodon/mask-wingNear.webp",
+  "animals/seaturtle/original.webp",
+  "animals/seaturtle/original-hd.webp",
+  "animals/seaturtle/fixed.webp",
+  "animals/seaturtle/fixed-hd.webp",
+  "animals/seaturtle/shade.webp",
+  "animals/seaturtle/shade-hd.webp",
+  "animals/seaturtle/thumb.webp",
+  "animals/seaturtle/mask-rearFlipper.webp",
+  "animals/seaturtle/mask-frontFlipper.webp",
+  "animals/seaturtle/mask-body.webp",
+  "animals/crab/original.webp",
+  "animals/crab/original-hd.webp",
+  "animals/crab/fixed.webp",
+  "animals/crab/fixed-hd.webp",
+  "animals/crab/shade.webp",
+  "animals/crab/shade-hd.webp",
+  "animals/crab/thumb.webp",
+  "animals/crab/mask-legLeft1.webp",
+  "animals/crab/mask-legLeft2.webp",
+  "animals/crab/mask-legLeft3.webp",
+  "animals/crab/mask-legRight1.webp",
+  "animals/crab/mask-legRight2.webp",
+  "animals/crab/mask-legRight3.webp",
+  "animals/crab/mask-body.webp"
 ] as const

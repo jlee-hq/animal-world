@@ -264,12 +264,12 @@ export function ColoringCanvas({
         />
       </div>
       <div className="editor-actions">
-        <button className="undo-button" disabled={strokes.length === 0} onClick={() => setStrokes((previous) => previous.slice(0, -1))} type="button">
+        <button className="undo-button secondary-button" disabled={strokes.length === 0} onClick={() => setStrokes((previous) => previous.slice(0, -1))} type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 5 10l4-4M5 10h8a6 6 0 1 1 0 12h-2" /></svg>
           Undo
         </button>
-        <button className="release-button" onClick={release} type="button">
-          Release my dino
+        <button className="release-button primary-button" onClick={release} type="button">
+          Release my friend
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
         </button>
       </div>

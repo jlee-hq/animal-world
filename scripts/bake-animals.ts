@@ -191,6 +191,9 @@ function scalePart(part: PartSpec): PartSpec {
         cut: part.region.cut.map(point) as [[number, number], [number, number]],
         bbox: part.region.bbox?.map((value) => value * 0.5) as [number, number, number, number] | undefined,
         overlap: part.region.overlap === undefined ? undefined : part.region.overlap * 0.5,
+        seed: part.region.seed
+          ? [part.region.seed[0] * 0.5, part.region.seed[1] * 0.5]
+          : undefined,
         clip: part.region.clip?.map(point),
         clipBleed: part.region.clip ? (part.region.clipBleed ?? 3) * 0.5 : undefined,
       }
@@ -287,11 +290,12 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
   }
   const hdLayers = deriveLayers(new Uint8ClampedArray(sourceHd.buffer, sourceHd.byteOffset, sourceHd.byteLength), hdInfo.width, hdInfo.height, spec)
   const normalizedOriginal = new Uint8ClampedArray(rgba)
-  for (let i = 3; i < normalizedOriginal.length; i += 4) {
+  const preservesSourceAlpha = spec.parts.some((part) => !Array.isArray(part.region) && part.region.seed)
+  if (!preservesSourceAlpha) for (let i = 3; i < normalizedOriginal.length; i += 4) {
     if (normalizedOriginal[i] < 8) normalizedOriginal[i] = 0
   }
   const normalizedOriginalHd = new Uint8ClampedArray(sourceHd)
-  for (let i = 3; i < normalizedOriginalHd.length; i += 4) {
+  if (!preservesSourceAlpha) for (let i = 3; i < normalizedOriginalHd.length; i += 4) {
     if (normalizedOriginalHd[i] < 8) normalizedOriginalHd[i] = 0
   }
   let headBounds: PixelBounds | null = null
@@ -378,6 +382,8 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
         pivot: part.pivot,
         motion: part.motion,
         phase: part.phase,
+        ...(part.motionAmplitude === undefined ? {} : { motionAmplitude: part.motionAmplitude }),
+        ...(part.motionRate === undefined ? {} : { motionRate: part.motionRate }),
         ...(part.idle ? { idle: part.idle } : {}),
         ...(part.bend && !Array.isArray(part.region) ? {
           bend: {

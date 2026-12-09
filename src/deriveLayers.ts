@@ -86,6 +86,62 @@ function makePartMask(
     cutLength = Math.hypot(cutDx, cutDy)
     cutOverlap = cutRegion.overlap ?? cutOverlap
   }
+  if (cutRegion?.seed) {
+    const [seedX, seedY] = cutRegion.seed.map(Math.floor)
+    const seedIndex = seedY * width + seedX
+    const queue = new Int32Array((maxX - minX + 1) * (maxY - minY + 1))
+    const visited = new Uint8Array(width * height)
+    let head = 0
+    let tail = 0
+    if (seedX >= minX && seedX <= maxX && seedY >= minY && seedY <= maxY
+      && alpha[seedIndex * 4 + 3]) {
+      queue[tail++] = seedIndex
+      visited[seedIndex] = 1
+    }
+    while (head < tail) {
+      const i = queue[head++]
+      const x = i % width
+      const y = Math.floor(i / width)
+      const p = i * 4
+      if (!alpha[p + 3]) continue
+      const signedDistance = (((x + 0.5 - cutX) * cutDy - (y + 0.5 - cutY) * cutDx) / cutLength) * cutRegion.side
+      if (signedDistance < 0) continue
+      mask[p + 3] = alpha[p + 3]
+      if (part.overlap && y < part.pivot.y && y >= part.pivot.y - part.overlap) overlap[i] = 1
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue
+        const next = ny * width + nx
+        if (visited[next]) continue
+        visited[next] = 1
+        queue[tail++] = next
+      }
+    }
+    for (let y = minY; y <= maxY; y += 1) for (let x = minX; x <= maxX; x += 1) {
+      const i = y * width + x
+      const p = i * 4
+      if (!alpha[p + 3] || mask[p + 3]) continue
+      const signedDistance = (((x + 0.5 - cutX) * cutDy - (y + 0.5 - cutY) * cutDx) / cutLength) * cutRegion.side
+      if (signedDistance >= 0 || signedDistance < -cutOverlap) continue
+      let touchesPart = false
+      for (let dy = -1; dy <= 1 && !touchesPart; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue
+        if (mask[(ny * width + nx) * 4 + 3]) {
+          touchesPart = true
+          break
+        }
+      }
+      if (!touchesPart) continue
+      mask[p + 3] = alpha[p + 3]
+      overlap[i] = 1
+    }
+    return { mask, overlap }
+  }
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
       let bodySideDistance = 0
@@ -190,9 +246,10 @@ export function deriveLayers(
   const length = width * height
   const source = new Uint8ClampedArray(rgba)
   const alpha = new Uint8ClampedArray(source.length)
+  const preserveAlpha = spec.parts.some((part) => isCutRegion(part.region) && part.region.seed)
   for (let i = 0; i < length; i += 1) {
     const p = i * 4
-    const a = source[p + 3] < 8 ? 0 : source[p + 3]
+    const a = preserveAlpha ? source[p + 3] : source[p + 3] < 8 ? 0 : source[p + 3]
     source[p + 3] = a
     alpha[p] = alpha[p + 1] = alpha[p + 2] = 255
     alpha[p + 3] = a
@@ -247,7 +304,7 @@ export function deriveLayers(
     const max = Math.max(source[p], source[p + 1], source[p + 2])
     const sat = max ? (max - Math.min(source[p], source[p + 1], source[p + 2])) / max : 0
     luminance[i] = l
-    if (l < 56 || (l > 235 && sat < 0.08)) fixedCore[i] = 1
+    if ((l < 56 && max < 150) || (l > 235 && sat < 0.08)) fixedCore[i] = 1
     else if (l > 191 && sat < 0.35) {
       detail[i] = 1
       detailHistogram[l] += 1

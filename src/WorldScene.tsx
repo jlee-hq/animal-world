@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getAnimal, getGeneratedAnimal, type AnimalId, type AmbientAnimal, type Creation } from './animals'
-import { GROUND_LIMIT, SKY_LIMIT, setMotionPaused } from './motion'
-import { ForegroundFerns, SceneLife } from './SceneLife'
+import { setMotionPaused } from './motion'
 import { useSkyWanderers } from './useSkyWanderers'
 import { useWanderers } from './useWanderers'
+import type { WorldConfig } from './worlds'
+import type { WorldId } from './animalSpecs'
 
 const IMAGE_WIDTH = 768
 const IMAGE_HEIGHT = 512
@@ -98,7 +99,7 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
 
   const sky = animal.habitat === 'sky'
   const initialTransform = sky
-    ? `translate(${actor.startX} ${actor.startY}) scale(.6) translate(${-ANIMAL_WIDTH / 2} ${-ANIMAL_HEIGHT / 2})`
+    ? `translate(${actor.startX} ${actor.startY}) scale(${0.6 * animal.scale}) translate(${-ANIMAL_WIDTH / 2} ${-ANIMAL_HEIGHT / 2})`
     : `translate(${actor.startX} ${actor.startY}) scale(${0.8 * animal.scale}) translate(${-ANIMAL_WIDTH / 2} ${-FOOT_Y})`
 
   return (
@@ -110,6 +111,7 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
       data-dino-id={actor.id}
       data-hidden={actor.hidden}
       data-leaving={actor.leaving}
+      data-can-mirror={animal.canMirror !== false}
       data-entrance-ready={actor.created ? partsReady : undefined}
       data-start-x={actor.startX}
       data-start-y={actor.startY}
@@ -117,7 +119,7 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
       key={actor.id}
       transform={initialTransform}
     >
-      <g data-body-bob transform="translate(0 0)">
+      <g data-body-bob data-body-bob-amplitude={animal.bodyBobAmplitude} data-body-bob-rate={animal.bodyBobRate} transform="translate(0 0)">
         <svg x="0" y="0" width={ANIMAL_WIDTH} height={ANIMAL_HEIGHT} viewBox={`0 0 ${IMAGE_WIDTH} ${IMAGE_HEIGHT}`} overflow="visible">
           {actor.parts.map((part) => {
               const spec = generated.parts.find((candidate) => candidate.id === part.id)
@@ -213,6 +215,8 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
                       data-part-id={part.id}
                       data-pivot={`${spec.pivot.x},${spec.pivot.y}`}
                       data-motion={spec.motion}
+                      data-motion-amplitude={spec.motionAmplitude}
+                      data-motion-rate={spec.motionRate}
                     >
                       <defs>
                         {bendBands.map((band) => (
@@ -248,6 +252,8 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
                   ) : (
                     <g
                       data-motion={spec?.motion}
+                      data-motion-amplitude={spec?.motionAmplitude}
+                      data-motion-rate={spec?.motionRate}
                       data-part-id={part.id}
                       data-phase={spec?.phase}
                       data-idle-amplitude={spec?.idle?.amplitude}
@@ -280,6 +286,7 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
 }
 
 export function WorldScene({
+  world,
   creations,
   ambient,
   evictedAmbientIds,
@@ -288,17 +295,21 @@ export function WorldScene({
   paused,
   narrow,
 }: {
+  world: WorldConfig
   creations: Creation[]
   ambient: AmbientAnimal[]
   evictedAmbientIds: string[]
   leavingIds: string[]
-  onActorExited: (id: string) => void
+  onActorExited: (worldId: WorldId, id: string) => void
   paused: boolean
   narrow: boolean
 }) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const groundLayerRef = useRef<SVGGElement>(null)
   const skyLayerRef = useRef<SVGGElement>(null)
+  const SceneLifeOverlay = world.sceneLife
+  const SceneForeground = world.sceneForeground
+  const onWorldActorExited = useCallback((id: string) => onActorExited(world.id, id), [onActorExited, world.id])
   const leaving = new Set(leavingIds)
   const ambientMembers = ambient.filter((animal) => !evictedAmbientIds.includes(animal.id))
   const groundMembers = [
@@ -309,9 +320,9 @@ export function WorldScene({
     ...ambientMembers.filter((animal) => getAnimal(animal.animalId).habitat === 'sky'),
     ...creations.filter((creation) => getAnimal(creation.animalId).habitat === 'sky'),
   ]
-  const groundActive = groundMembers.filter((member) => !leaving.has(member.id)).slice(-GROUND_LIMIT)
+  const groundActive = groundMembers.filter((member) => !leaving.has(member.id)).slice(-world.groundLimit)
   const groundLeaving = groundMembers.filter((member) => leaving.has(member.id))
-  const skyActive = skyMembers.filter((member) => !leaving.has(member.id)).slice(-SKY_LIMIT)
+  const skyActive = skyMembers.filter((member) => !leaving.has(member.id)).slice(-world.skyLimit)
   const skyLeaving = skyMembers.filter((member) => leaving.has(member.id))
   const buildActors = (members: Array<AmbientAnimal | Creation>, habitat: 'ground' | 'sky'): Actor[] => members.map((member, index) => {
     const created = !member.id.startsWith('ambient-')
@@ -321,14 +332,22 @@ export function WorldScene({
       animalId: member.animalId,
       parts: member.parts,
       startX: habitat === 'ground'
-        ? created ? 400 + (index % 4) * 48 : [250, 500, 750, 650][index] ?? 500
-        : created ? 400 + (index % 3) * 70 : 330 + index * 260,
+        ? created
+          ? world.ground.createdStartX + (index % world.ground.createdXCount) * world.ground.createdStepX
+          : world.ground.initialX[index] ?? world.ground.defaultStartX
+        : created
+          ? world.sky.createdStartX + (index % world.sky.createdXCount) * world.sky.createdStepX
+          : world.sky.initialStartX + index * world.sky.initialStepX,
       startY: habitat === 'ground'
-        ? created ? 430 + (index % 3) * 24 : [440, 475, 505, 465][index] ?? 470
-        : created ? 95 + (index % 3) * 35 : 90 + index * 65,
+        ? created
+          ? world.ground.createdStartY + (index % world.ground.createdYCount) * world.ground.createdStepY
+          : world.ground.initialY[index] ?? world.ground.defaultStartY
+        : created
+          ? world.sky.createdStartY + (index % world.sky.createdYCount) * world.sky.createdStepY
+          : world.sky.initialStartY + index * world.sky.initialStepY,
       active: true,
       created,
-      hidden: habitat === 'ground' && narrow && groundActive.length === GROUND_LIMIT && !isLeaving && member.id === groundActive[0]?.id,
+      hidden: habitat === 'ground' && narrow && groundActive.length === world.groundLimit && !isLeaving && member.id === groundActive[0]?.id,
       leaving: isLeaving,
     }
   })
@@ -338,36 +357,36 @@ export function WorldScene({
 
   useLayoutEffect(() => {
     const svg = sceneRef.current?.querySelector('svg')
-    setMotionPaused(paused)
+    setMotionPaused(world.id, paused)
     if (paused) svg?.pauseAnimations()
     else svg?.unpauseAnimations()
     return () => {
-      if (paused) setMotionPaused(false)
+      if (paused) setMotionPaused(world.id, false)
       svg?.unpauseAnimations()
     }
-  }, [paused])
+  }, [paused, world.id])
 
-  useWanderers(sceneRef, groundLayerRef, creationKey, paused, onActorExited)
-  useSkyWanderers(sceneRef, skyLayerRef, creationKey, paused, onActorExited)
+  useWanderers(sceneRef, groundLayerRef, creationKey, paused, onWorldActorExited, world.ground, world.viewWidth, world.viewHeight, world.id)
+  useSkyWanderers(sceneRef, skyLayerRef, creationKey, paused, onWorldActorExited, world.sky, world.viewWidth, world.viewHeight, world.id)
 
   return (
     <div className="world-scene" ref={sceneRef}>
       <svg
-        aria-label="A lush prehistoric valley with cliffs, a waterfall, meadow, and flying pteranodons"
+        aria-label={world.sceneDescription}
         className="scene-art"
         preserveAspectRatio="xMinYMid slice"
         role="img"
-        viewBox="0 0 1000 560"
+        viewBox={`0 0 ${world.viewWidth} ${world.viewHeight}`}
       >
-        <image href={`${import.meta.env.BASE_URL}scenes/dinosaur-valley.webp`} x="0" y="0" width="1000" height="560" preserveAspectRatio="xMinYMid slice" />
-        <SceneLife />
+        <image href={`${import.meta.env.BASE_URL}${world.sceneBackground}`} x="0" y="0" width={world.viewWidth} height={world.viewHeight} preserveAspectRatio="xMinYMid slice" />
+        <SceneLifeOverlay />
         <g ref={skyLayerRef} className="sky-layer">
           {skyActors.map((actor) => <AnimalActor actor={actor} paused={paused} key={actor.id} />)}
         </g>
         <g ref={groundLayerRef} className="dinos-layer">
           {groundActors.map((actor) => <AnimalActor actor={actor} paused={paused} key={actor.id} />)}
         </g>
-        <ForegroundFerns />
+        <SceneForeground />
       </svg>
       <div className="scene-vignette" />
     </div>

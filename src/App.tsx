@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ColoringCanvas } from './ColoringCanvas'
-import { ANIMALS, getAnimal, loadAnimal, prepareAmbientAssets, type AnimalId, type Creation, type DerivedAnimal, type RasterPartImage } from './animals'
+import { ANIMALS, getAnimal, loadAnimal, type AnimalId, type Creation, type DerivedAnimal, type RasterPartImage } from './animals'
 import { WorldScene } from './WorldScene'
-import { GROUND_LIMIT, SKY_LIMIT } from './motion'
+import { WORLD_CONFIGS, WORLD_LIST } from './worlds'
+import type { WorldId } from './animalSpecs'
 import './App.css'
 
-type Screen = 'world' | 'picker' | 'color'
+type Screen = 'start' | 'world' | 'picker' | 'color'
+type WorldState = { creations: Creation[]; leavingIds: string[]; evictedAmbientIds: string[] }
 
 const palette = [
   { name: 'Red', value: '#e53935' },
@@ -26,6 +28,10 @@ const palette = [
   { name: 'Black', value: '#212121' },
 ]
 
+const emptyWorldState = (): WorldState => ({ creations: [], leavingIds: [], evictedAmbientIds: [] })
+const initialWorldStates: Record<WorldId, WorldState> = { valley: emptyWorldState(), ocean: emptyWorldState() }
+const BASE_URL = import.meta.env.BASE_URL
+
 function ArrowIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
 }
@@ -38,38 +44,56 @@ function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M8 23c0-7 5-12 13-14l8-1-1 8c-1 8-6 13-13 13-4 0-7-2-7-6Z"/><path d="M9 29c4-6 9-10 16-14"/></svg></span>
 }
 
+type PageHeaderProps = {
+  back: { label: string; onClick: () => void }
+  title: string
+  action?: ReactNode
+}
+
+function PageHeader({ back, title, action }: PageHeaderProps) {
+  return (
+    <header className="page-header">
+      <button aria-label={back.label} className="page-header-back secondary-button" onClick={back.onClick} type="button">
+        <BackIcon />
+        <span className="page-header-back-label">{back.label}</span>
+      </button>
+      <h1 className="page-header-title" title={title}>{title}</h1>
+      {action && <div className="page-header-action">{action}</div>}
+    </header>
+  )
+}
+
 function App() {
-  const [screen, setScreen] = useState<Screen>('world')
+  const [screen, setScreen] = useState<Screen>('start')
+  const [currentWorldId, setCurrentWorldId] = useState<WorldId>('valley')
+  const [openedWorlds, setOpenedWorlds] = useState<WorldId[]>([])
   const [color, setColor] = useState(palette[0].value)
   const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId>('triceratops')
-  const [creations, setCreations] = useState<Creation[]>([])
-  const [leavingIds, setLeavingIds] = useState<string[]>([])
-  const [evictedAmbientIds, setEvictedAmbientIds] = useState<string[]>([])
-  const [releasedCount, setReleasedCount] = useState(0)
+  const [worldStates, setWorldStates] = useState<Record<WorldId, WorldState>>(initialWorldStates)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 599px)').matches)
   const [editorAssets, setEditorAssets] = useState<DerivedAnimal | null>(null)
-  const creationsRef = useRef(creations)
-  useLayoutEffect(() => {
-    creationsRef.current = creations
-  }, [creations])
-  const ambient = useMemo(() => prepareAmbientAssets(true), [])
+  const creationsRef = useRef<Record<WorldId, Creation[]>>({ valley: [], ocean: [] })
+  const ambientByWorld = useMemo(() => ({
+    valley: WORLD_CONFIGS.valley.ambient,
+    ocean: WORLD_CONFIGS.ocean.ambient,
+  }), [])
+  const world = WORLD_CONFIGS[currentWorldId]
   const animal = getAnimal(selectedAnimalId)
-  const activeAmbient = ambient.filter((friend) => !evictedAmbientIds.includes(friend.id) && !leavingIds.includes(friend.id))
-  const activeCreations = creations.filter((creation) => !leavingIds.includes(creation.id))
-  const activeGround = [
-    ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'ground'),
-    ...activeCreations.filter((creation) => getAnimal(creation.animalId).habitat === 'ground'),
-  ]
-  const activeSky = [
-    ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'sky'),
-    ...activeCreations.filter((creation) => getAnimal(creation.animalId).habitat === 'sky'),
-  ]
-  const limitedGround = activeGround.slice(-GROUND_LIMIT)
-  const limitedSky = activeSky.slice(-SKY_LIMIT)
-  const roamingCount = (narrow ? limitedGround.slice(-4).length : limitedGround.length) + limitedSky.length
+
+  useLayoutEffect(() => {
+    creationsRef.current.valley = worldStates.valley.creations
+    creationsRef.current.ocean = worldStates.ocean.creations
+  }, [worldStates])
+
   const changeScreen = (next: Screen) => {
     if (next !== 'color') setEditorAssets(null)
     setScreen(next)
+  }
+
+  const openWorld = (worldId: WorldId) => {
+    setCurrentWorldId(worldId)
+    setOpenedWorlds((previous) => previous.includes(worldId) ? previous : [...previous, worldId])
+    changeScreen('world')
   }
 
   useEffect(() => {
@@ -99,105 +123,171 @@ function App() {
 
   const releaseAnimal = (animalId: AnimalId, parts: RasterPartImage[]) => {
     const creation = { id: crypto.randomUUID(), animalId, parts }
+    const ownerWorldId = getAnimal(animalId).world
+    const ownerWorld = WORLD_CONFIGS[ownerWorldId]
+    const ownerState = worldStates[ownerWorldId]
     const habitat = getAnimal(animalId).habitat
-    const limit = habitat === 'ground' ? GROUND_LIMIT : SKY_LIMIT
+    const limit = habitat === 'ground' ? ownerWorld.groundLimit : ownerWorld.skyLimit
     const members = [
-      ...activeAmbient.filter((friend) => getAnimal(friend.animalId).habitat === habitat),
-      ...activeCreations.filter((friend) => getAnimal(friend.animalId).habitat === habitat),
+      ...ownerWorld.ambient.filter((friend) => !ownerState.evictedAmbientIds.includes(friend.id)
+        && !ownerState.leavingIds.includes(friend.id)
+        && getAnimal(friend.animalId).habitat === habitat),
+      ...ownerState.creations.filter((friend) => !ownerState.leavingIds.includes(friend.id)
+        && getAnimal(friend.animalId).habitat === habitat),
       creation,
     ]
     const victim = members.length > limit ? members[0] : undefined
-    setCreations((previous) => [...previous, creation])
-    if (victim) setLeavingIds((previous) => [...previous, victim.id])
-    setReleasedCount((previous) => previous + 1)
+    setWorldStates((previous) => ({
+      ...previous,
+      [ownerWorldId]: {
+        ...previous[ownerWorldId],
+        creations: [...previous[ownerWorldId].creations, creation],
+        leavingIds: victim ? [...previous[ownerWorldId].leavingIds, victim.id] : previous[ownerWorldId].leavingIds,
+      },
+    }))
+    setCurrentWorldId(ownerWorldId)
+    setOpenedWorlds((previous) => previous.includes(ownerWorldId) ? previous : [...previous, ownerWorldId])
     changeScreen('world')
   }
 
-  const onActorExited = useCallback((id: string) => {
-    setLeavingIds((previous) => previous.filter((leavingId) => leavingId !== id))
-    if (ambient.some((friend) => friend.id === id)) {
-      setEvictedAmbientIds((previous) => previous.includes(id) ? previous : [...previous, id])
-      return
-    }
-    const evicted = creationsRef.current.find((creation) => creation.id === id)
-    if (evicted) {
-      creationsRef.current = creationsRef.current.filter((creation) => creation.id !== id)
-      for (const part of evicted.parts) {
-        if (part.image.startsWith('blob:')) URL.revokeObjectURL(part.image)
+  const onActorExited = useCallback((worldId: WorldId, id: string) => {
+    const ambient = ambientByWorld[worldId]
+    const isAmbient = ambient.some((friend) => friend.id === id)
+    if (!isAmbient) {
+      const evicted = creationsRef.current[worldId].find((creation) => creation.id === id)
+      if (evicted) {
+        creationsRef.current[worldId] = creationsRef.current[worldId].filter((creation) => creation.id !== id)
+        for (const part of evicted.parts) {
+          if (part.image.startsWith('blob:')) URL.revokeObjectURL(part.image)
+        }
       }
     }
-    setCreations((previous) => previous.filter((creation) => creation.id !== id))
-  }, [ambient])
+    setWorldStates((previous) => {
+      const state = previous[worldId]
+      return {
+        ...previous,
+        [worldId]: {
+          ...state,
+          leavingIds: state.leavingIds.filter((leavingId) => leavingId !== id),
+          evictedAmbientIds: isAmbient && !state.evictedAmbientIds.includes(id)
+            ? [...state.evictedAmbientIds, id]
+            : state.evictedAmbientIds,
+          creations: isAmbient ? state.creations : state.creations.filter((creation) => creation.id !== id),
+        },
+      }
+    })
+  }, [ambientByWorld])
 
+  const pickerAnimals = ANIMALS.filter((choice) => choice.world === currentWorldId)
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <button className="brand" onClick={() => changeScreen('world')} type="button" aria-label="Little Wild home">
-          <BrandMark />
-          <span>little wild</span>
-        </button>
-        <div className="topbar-center"><span className="status-dot" />Little Wild</div>
-        <div className="topbar-right">
-          <span className="session-count">{releasedCount} {releasedCount === 1 ? 'friend' : 'friends'}</span>
-        </div>
-      </header>
-
-      <section
-        aria-hidden={screen !== 'world'}
-        className={`page world-page${screen === 'world' ? '' : ' world-page-cached'}`}
-        data-paused={screen !== 'world'}
-      >
-          <div className="world-intro">
-            <div>
-              <p className="eyebrow">A LITTLE WORLD TO WANDER</p>
-              <h1>Dinosaur Valley</h1>
-              <p className="intro-copy">A sunny place for your new dino friends.</p>
-            </div>
-            <button className="primary-button world-cta" onClick={() => changeScreen('picker')} type="button">
-              <span className="button-sparkle" aria-hidden="true">✦</span>
-              Color an animal
-              <ArrowIcon />
-            </button>
+      {screen === 'start' && (
+        <header className="topbar">
+          <div className="brand">
+            <BrandMark />
+            <span>little wild</span>
           </div>
-          <div className="scene-slot">
-            <div className="scene-card">
-              <WorldScene
-                creations={creations}
-                ambient={ambient}
-                evictedAmbientIds={evictedAmbientIds}
-                leavingIds={leavingIds}
-                onActorExited={onActorExited}
-                paused={screen !== 'world'}
-                narrow={narrow}
-              />
-              <div className="scene-label"><span className="scene-label-icon">✦</span><span>DINOSAUR VALLEY</span></div>
-              <div className="world-actions-overlay">
-                <button className="primary-button world-cta-overlay" onClick={() => changeScreen('picker')} type="button">
+        </header>
+      )}
+
+      {screen === 'start' && (
+        <section className="page start-page">
+          <div className="start-heading">
+            <h1>Choose your world</h1>
+          </div>
+          <div className="world-cards">
+            {WORLD_LIST.map((choice) => (
+              <button
+                className="world-card"
+                key={choice.id}
+                onClick={() => openWorld(choice.id)}
+                style={{ '--world-image': `url("${BASE_URL}${choice.sceneBackground}")` } as CSSProperties}
+                type="button"
+              >
+                <span className="world-card-copy">
+                  <strong>{choice.name}</strong>
+                  <span className="world-card-arrow"><ArrowIcon /></span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {openedWorlds.map((worldId) => {
+        const pageWorld = WORLD_CONFIGS[worldId]
+        const state = worldStates[worldId]
+        const paused = screen !== 'world' || currentWorldId !== worldId
+        const pageAmbient = pageWorld.ambient.filter((friend) => !state.evictedAmbientIds.includes(friend.id))
+        const groundCount = [
+          ...pageAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'ground'),
+          ...state.creations.filter((creation) => !state.leavingIds.includes(creation.id)
+            && getAnimal(creation.animalId).habitat === 'ground'),
+        ].filter((friend) => !state.leavingIds.includes(friend.id)).length
+        const skyCount = [
+          ...pageAmbient.filter((friend) => getAnimal(friend.animalId).habitat === 'sky'),
+          ...state.creations.filter((creation) => !state.leavingIds.includes(creation.id)
+            && getAnimal(creation.animalId).habitat === 'sky'),
+        ].filter((friend) => !state.leavingIds.includes(friend.id)).length
+        const pageRoamingCount = (narrow ? Math.min(groundCount, 4) : Math.min(groundCount, pageWorld.groundLimit))
+          + Math.min(skyCount, pageWorld.skyLimit)
+
+        return (
+          <section
+            aria-hidden={paused}
+            className={`page world-page${paused ? ' world-page-cached' : ''}`}
+            data-paused={paused}
+            key={worldId}
+          >
+            <PageHeader
+              action={(
+                <button className="primary-button" onClick={() => changeScreen('picker')} type="button">
                   <span className="button-sparkle" aria-hidden="true">✦</span>
                   Color an animal
                   <ArrowIcon />
                 </button>
+              )}
+              back={{ label: 'Worlds', onClick: () => changeScreen('start') }}
+              title={pageWorld.name}
+            />
+            <div className="scene-slot">
+              <div className="scene-card">
+                <WorldScene
+                  world={pageWorld}
+                  creations={state.creations}
+                  ambient={pageWorld.ambient}
+                  evictedAmbientIds={state.evictedAmbientIds}
+                  leavingIds={state.leavingIds}
+                  onActorExited={onActorExited}
+                  paused={paused}
+                  narrow={narrow}
+                />
+                <div className="scene-friends-chip">
+                  <span aria-hidden="true" className="friend-dots"><i/><i/><i/></span>
+                  <span>{pageRoamingCount} friends roaming</span>
+                </div>
               </div>
-              <div className="scene-footer"><span>A gentle little world</span><span className="scene-friends"><span className="friend-dots"><i/><i/><i/></span>{roamingCount} friends roaming</span></div>
             </div>
-          </div>
-          <div className="world-note"><span className="note-leaf"><BrandMark /></span><p>Every animal you color gets to join the valley.</p><span className="note-stars" aria-hidden="true">✦ &nbsp; ✧</span></div>
-      </section>
+            <div className="world-portrait-action">
+              <button className="primary-button" onClick={() => changeScreen('picker')} type="button">
+                <span className="button-sparkle" aria-hidden="true">✦</span>
+                Color an animal
+                <ArrowIcon />
+              </button>
+            </div>
+          </section>
+        )
+      })}
 
       {screen === 'picker' && (
         <section className="page picker-page">
-          <div className="page-nav-row">
-            <button className="back-link" onClick={() => changeScreen('world')} type="button"><BackIcon />Back to the valley</button>
-          </div>
-          <div className="picker-intro">
-            <h1>Who will you color?</h1>
-          </div>
+          <PageHeader back={{ label: 'Back', onClick: () => changeScreen('world') }} title="Who will you color?" />
           <div className="animal-choices">
-            {ANIMALS.map((choice) => (
+            {pickerAnimals.map((choice) => (
               <button className="animal-choice" key={choice.id} onClick={() => {
                 setSelectedAnimalId(choice.id)
                 changeScreen('color')
-                }} type="button">
+              }} type="button">
                 <span className="choice-art"><img alt="" src={choice.thumb} /></span>
                 <span className="choice-info"><strong>{choice.name}</strong></span>
                 <span className="choice-arrow"><ArrowIcon /></span>
@@ -209,16 +299,9 @@ function App() {
 
       {screen === 'color' && (
         <section className="page coloring-page">
-          <div className="page-nav-row">
-            <button className="back-link" onClick={() => changeScreen('picker')} type="button"><BackIcon />Choose another dino</button>
-          </div>
-          <div className="coloring-heading">
-            <div><p className="eyebrow">MAKE IT YOURS</p><h1>Color your {animal.name}</h1></div>
-            <p className="color-tip"><span className="tip-star">✦</span>Draw anywhere. Your colors stay inside!</p>
-          </div>
+          <PageHeader back={{ label: 'Animals', onClick: () => changeScreen('picker') }} title={`Color your ${animal.name}`} />
           <div className="coloring-workspace">
             <div className="editor-card">
-              <div className="editor-topline"><span><span className="editor-dot" />{animal.name.toUpperCase()}</span><span className="stroke-note">One brush size · One-step undo</span></div>
               {editorAssets
                 ? <ColoringCanvas animal={animal} derived={editorAssets} color={color} onRelease={releaseAnimal} />
                 : <p className="editor-loading">Preparing your {animal.name}…</p>}
@@ -241,7 +324,7 @@ function App() {
               <span className="palette-selected">{palette.find((swatch) => swatch.value === color)?.name}</span>
             </div>
           </div>
-          <p className="coloring-footer">Your finished friend will come play in Dinosaur Valley.</p>
+          <p className="coloring-footer">Your finished friend will come play in {world.name}.</p>
         </section>
       )}
     </main>

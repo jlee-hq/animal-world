@@ -14,6 +14,30 @@
   --green-dark: #3e5d42;
   --line: #e8e6dc;
   --serif: Georgia, 'Times New Roman', serif;
+  --font-control: 14px;
+  --font-label: 12px;
+  --font-caption: 11px;
+  --font-control-weight: 600;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius-control: 14px;
+  --radius-card: 24px;
+  --radius-card-phone: 18px;
+  --control-h: 44px;
+  --card-border-width: 6px;
+  --control-fill: #fffdf6;
+  --border-control: 1px solid #e2dfd2;
+  --border-panel: 1px solid #e8e5d9;
+  --card-border-color: #fffdf6;
+  --shadow-card: 0 16px 38px rgba(76,86,65,.1);
+  --shadow-card-hover: 0 20px 44px rgba(54,78,71,.2);
+  --shadow-panel: 0 10px 26px rgba(76,86,65,.055);
+  --gutter-phone: 16px;
+  --gutter-tablet: 24px;
+  --gutter-desktop: 40px;
 }
 
 * { box-sizing: border-box; }

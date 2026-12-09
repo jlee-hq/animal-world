@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { motionTime, LEG_SWING, MOTION_PACE } from './motion'
+import type { GroundGeometry } from './worlds'
+import type { AnimalId, WorldId } from './animalSpecs'
+import { getAnimal } from './animals'
 
-const VIEW_WIDTH = 1000
-const VIEW_HEIGHT = 560
-const MIN_GROUND = 400
-const MAX_GROUND = 520
 const DINO_WIDTH = 230
 const DINO_HEIGHT = 130
 const IMAGE_WIDTH = 768
@@ -12,7 +11,8 @@ const IMAGE_HEIGHT = 512
 const BASE_GROUND_SCALE = 0.8
 const PHONE_SCALE = 0.8
 const PREFERRED_GAP = 0.92
-const LANE_TOLERANCE = 60
+const CRAB_STEP_LENGTH = 38
+const CRAB_LEG_SWING = 14
 type Position = { x: number; y: number }
 type Bounds = { left: number; right: number }
 type IdlePartPattern = 'tailSwish' | 'headBump' | 'stretch'
@@ -62,6 +62,8 @@ type Wanderer = {
   speedScale: number
   biped: boolean
   legAmplitude: number
+  gaitRate: number
+  canMirror: boolean
   legLength: number
   roarOpacity: number
   actionStart: number | null
@@ -89,6 +91,10 @@ export function useWanderers(
   creationKey: string,
   paused: boolean,
   onActorExited: (id: string) => void,
+  geometry: GroundGeometry,
+  viewWidth: number,
+  viewHeight: number,
+  worldId: WorldId,
 ) {
   const pausedRef = useRef(paused)
   const loopRef = useRef<{ pause: () => void; resume: () => void } | null>(null)
@@ -104,22 +110,26 @@ export function useWanderers(
 
     const visibleBounds = () => {
       const { width, height } = scene.getBoundingClientRect()
-      const visibleWidth = Math.min(VIEW_WIDTH, (VIEW_HEIGHT * width) / Math.max(1, height))
+      const visibleWidth = Math.min(viewWidth, (viewHeight * width) / Math.max(1, height))
       return {
-        left: 40,
-        right: visibleWidth - 40,
+        left: geometry.horizontalInset,
+        right: visibleWidth - geometry.horizontalInset,
         visibleWidth,
       }
     }
 
     const bounds = visibleBounds()
     let visibleWidth = bounds.visibleWidth
-    const speciesScale = (id: string) => ({ brachiosaurus: 1.15, velociraptor: 0.72, trex: 1 }[id] ?? 1)
-    const speciesSpeed = (id: string) => ({ brachiosaurus: 0.8, velociraptor: 1.4 }[id] ?? 1)
-    const isBiped = (id: string) => id === 'velociraptor' || id === 'trex'
-    const speciesLegAmplitude = (id: string) => id === 'brachiosaurus' ? 9 : isBiped(id) ? 14 : 12
+    const speciesScale = (id: string) => getAnimal(id as AnimalId).scale
+    const speciesSpeed = (id: string) => getAnimal(id as AnimalId).walkSpeed
+    const isBiped = (id: string) => getAnimal(id as AnimalId).biped
+    const speciesLegAmplitude = (id: string) => {
+      const animal = getAnimal(id as AnimalId)
+      return animal.legAmplitude ?? (animal.id === 'brachiosaurus' ? 9 : animal.biped ? 14 : 12)
+    }
+    const speciesLegRate = (id: string) => getAnimal(id as AnimalId).legRate ?? 1
     const scaleFor = (y: number, size = 1) => {
-      const depth = Math.max(0, Math.min(1, (y - MIN_GROUND) / (MAX_GROUND - MIN_GROUND)))
+      const depth = Math.max(0, Math.min(1, (y - geometry.top) / (geometry.bottom - geometry.top)))
       return BASE_GROUND_SCALE * (0.62 + depth * 0.38) * (visibleWidth < 600 ? PHONE_SCALE : 1) * size
     }
     const scaledWidth = (y: number, size = 1) => DINO_WIDTH * scaleFor(y, size)
@@ -129,8 +139,16 @@ export function useWanderers(
       const halfWidth = scaledWidth(y, size) / 2
       let left = currentBounds.left + halfWidth
       let right = currentBounds.right - halfWidth
-      if (y < 420) left = Math.max(left, 260 + halfWidth)
-      if (y > 490) left = Math.max(left, 190 + halfWidth)
+      for (const block of geometry.leftBlocks) {
+        if ((block.side === 'above' && y < block.y) || (block.side === 'below' && y > block.y)) {
+          left = Math.max(left, block.x + halfWidth)
+        }
+      }
+      for (const block of geometry.rightBlocks) {
+        if ((block.side === 'above' && y < block.y) || (block.side === 'below' && y > block.y)) {
+          right = Math.min(right, block.x - halfWidth)
+        }
+      }
       if (left > right) left = right = (left + right) / 2
       return { left, right }
     }
@@ -142,12 +160,12 @@ export function useWanderers(
     const restoredIds = new Set<string>()
     const wanderers: Wanderer[] = elements.map((element, index) => {
       const id = element.dataset.dinoId ?? `dino-${index}`
-      const startX = Number(element.dataset.startX) || 500
-      const startY = Number(element.dataset.startY) || 450
+      const startX = Number(element.dataset.startX) || geometry.defaultStartX
+      const startY = Number(element.dataset.startY) || geometry.defaultStartY
       const animalId = element.dataset.animalId ?? 'triceratops'
       const size = speciesScale(animalId)
       const { left, right } = safeX(startY, bounds, size)
-      const now = motionTime()
+      const now = motionTime(worldId)
       const created = element.dataset.created === 'true'
       const start = { x: Math.min(right, Math.max(left, startX)), y: startY }
       const body = element.querySelector<SVGGElement>('[data-body-bob]')
@@ -245,6 +263,8 @@ export function useWanderers(
         speedScale: speciesSpeed(animalId),
         biped: isBiped(animalId),
         legAmplitude: speciesLegAmplitude(animalId),
+        gaitRate: speciesLegRate(animalId),
+        canMirror: getAnimal(animalId as AnimalId).canMirror !== false,
         legLength: pivotYs.length ? IMAGE_HEIGHT - averagePivotY : 150,
         roarOpacity: 0,
         actionStart: null,
@@ -259,7 +279,7 @@ export function useWanderers(
     const distanceScore = (x: number, y: number, size: number, otherX: number, otherY: number, otherSize: number) => {
       const dx = Math.abs(x - otherX)
       const dy = Math.abs(y - otherY)
-      if (dy <= LANE_TOLERANCE) {
+      if (dy <= geometry.laneTolerance) {
         const gap = preferredGap(y, otherY, size, otherSize)
         return dx < gap ? -500 - (gap - dx) * 10 : Math.min(dx - gap, 120) * 0.08
       }
@@ -282,12 +302,12 @@ export function useWanderers(
     ): Position => {
       let best = { x: wanderer.x, y: wanderer.y }
       let bestScore = -Infinity
-      const yRange = MAX_GROUND - 4 - (MIN_GROUND + 8)
-      const phoneLanes = [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80, MAX_GROUND - 2]
+      const yRange = geometry.bottom - geometry.targetBottomInset - (geometry.top + geometry.targetTopInset)
+      const phoneLanes = [...geometry.phoneLaneOffsets.map((offset) => geometry.top + offset), geometry.bottom - geometry.phoneBottomOffset]
       for (let attempt = 0; attempt < 12; attempt += 1) {
         const y = visibleWidth < 600
           ? phoneLanes[Math.floor(attempt / 3)] + randomBetween(-0.35, 0.35)
-          : MIN_GROUND + 8 + ((attempt + Math.random()) / 12) * yRange
+          : geometry.top + geometry.targetTopInset + ((attempt + Math.random()) / 12) * yRange
         const { left, right } = safeX(y, currentBounds, wanderer.speciesScale)
         const candidate = { x: randomBetween(left, right), y }
         const score = scorePosition(wanderer, candidate)
@@ -305,8 +325,8 @@ export function useWanderers(
       if (wanderer.created || restoredIds.has(wanderer.id)) continue
       const index = ambientIndex++
       wanderer.y = visibleWidth < 600
-        ? [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80][index % 3]
-        : index % 2 === 0 ? MIN_GROUND + 2 : MAX_GROUND - 2
+        ? geometry.phoneLaneOffsets.map((offset) => geometry.top + offset)[index % 3]
+        : index % 2 === 0 ? geometry.top + geometry.desktopLaneOffsets[0] : geometry.bottom + geometry.desktopLaneOffsets[1]
       const { left, right } = safeX(wanderer.y, bounds, wanderer.speciesScale)
       const spacing = ambientCount > 1 ? index / (ambientCount - 1) : 0.5
       wanderer.x = left + spacing * (right - left)
@@ -330,30 +350,47 @@ export function useWanderers(
 
     const setTransform = (wanderer: Wanderer, angle = 0, bob = 0) => {
       const scale = scaleFor(wanderer.y, wanderer.speciesScale)
+      const facing = wanderer.canMirror ? wanderer.facing : 1
       setAttributeIfChanged(
         wanderer.element,
         'transform',
-        `translate(${wanderer.x.toFixed(2)} ${wanderer.y.toFixed(2)}) scale(${(wanderer.facing * scale).toFixed(3)} ${scale.toFixed(3)}) translate(${-DINO_WIDTH / 2} ${-DINO_HEIGHT})`,
+        `translate(${wanderer.x.toFixed(2)} ${wanderer.y.toFixed(2)}) scale(${(facing * scale).toFixed(3)} ${scale.toFixed(3)}) translate(${-DINO_WIDTH / 2} ${-DINO_HEIGHT})`,
       )
       if (wanderer.created) setAttributeIfChanged(wanderer.element, 'data-position-ready', 'true')
       setAttributeIfChanged(wanderer.element, 'data-entering', String(wanderer.entering))
       setAttributeIfChanged(wanderer.element, 'data-wander-mode', wanderer.mode)
+      if (wanderer.element.dataset.animalId === 'crab') {
+        setAttributeIfChanged(wanderer.element, 'data-crab-step-phase', wanderer.walkPhase.toFixed(3))
+        setAttributeIfChanged(wanderer.element, 'data-crab-gait-blend', wanderer.legAngle.toFixed(3))
+      }
       const isTrex = wanderer.element.dataset.animalId === 'trex'
       setAttributeIfChanged(wanderer.element, 'data-acting', String(wanderer.actionStart !== null))
       setAttributeIfChanged(wanderer.element, 'data-action-start', wanderer.actionStartedAt?.toFixed(2) ?? '')
       setAttributeIfChanged(wanderer.element, 'data-action-count', String(wanderer.actionCount))
       setAttributeIfChanged(wanderer.element, 'data-roaring', String(isTrex && wanderer.actionStart !== null))
       if (wanderer.body) setAttributeIfChanged(wanderer.body, 'transform', `translate(0 ${bob.toFixed(2)})`)
+      const isCrab = wanderer.element.dataset.animalId === 'crab'
       for (const leg of wanderer.legs.values()) {
         const pivot = leg.dataset.pivot?.split(',').map(Number) ?? []
         if (pivot.length !== 2) continue
         const phase = Number(leg.dataset.phase) || 0
-        const swing = angle * Math.cos(phase)
+        const swing = isCrab
+          ? Math.sin(wanderer.walkPhase + phase) * (Number(leg.dataset.motionAmplitude) || CRAB_LEG_SWING) * Math.max(0, wanderer.legAngle)
+          : angle * Math.cos(phase)
         setAttributeIfChanged(leg, 'transform', `rotate(${swing.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
       }
       if (wanderer.head) setAttributeIfChanged(wanderer.head, 'opacity', (1 - wanderer.roarOpacity).toFixed(3))
       if (wanderer.headRoar) setAttributeIfChanged(wanderer.headRoar, 'opacity', wanderer.roarOpacity.toFixed(3))
       setAttributeIfChanged(wanderer.element, 'data-roar-opacity', wanderer.roarOpacity.toFixed(3))
+    }
+    const advanceCrabGait = (wanderer: Wanderer, distance: number, dt: number) => {
+      if (wanderer.element.dataset.animalId !== 'crab') return
+      if (distance > 0) {
+        wanderer.walkPhase += distance * Math.PI * 2 / CRAB_STEP_LENGTH
+        wanderer.legAngle = Math.min(1, wanderer.legAngle + dt * 8)
+      } else {
+        wanderer.legAngle = Math.max(0, wanderer.legAngle - dt * 2)
+      }
     }
     const updateIdleParts = (wanderer: Wanderer, elapsed: number | null) => {
       if (!wanderer.idleParts) return
@@ -388,7 +425,7 @@ export function useWanderers(
 
     const spreadOnPhone = (currentBounds: Bounds & { visibleWidth: number }) => {
       if (currentBounds.visibleWidth >= 600) return
-      const lanes = [MIN_GROUND + 2, MIN_GROUND + 40, MIN_GROUND + 80, MAX_GROUND - 2]
+      const lanes = [...geometry.phoneLaneOffsets.map((offset) => geometry.top + offset), geometry.bottom - geometry.phoneBottomOffset]
       const groups = new Map<number, Wanderer[]>()
       wanderers.filter((wanderer) => !wanderer.entering && !wanderer.leaving && !wanderer.hidden).forEach((wanderer, index) => {
         const y = lanes[index % lanes.length]
@@ -404,7 +441,7 @@ export function useWanderers(
           wanderer.targetX = wanderer.x
           wanderer.targetY = y
           wanderer.mode = 'pause'
-          wanderer.pauseUntil = motionTime() + 1
+          wanderer.pauseUntil = motionTime(worldId) + 1
         })
       }
     }
@@ -444,7 +481,7 @@ export function useWanderers(
       other !== wanderer
       && !other.leaving
       && !other.hidden
-      && Math.abs(wanderer.y - other.y) <= LANE_TOLERANCE
+      && Math.abs(wanderer.y - other.y) <= geometry.laneTolerance
       && Math.abs(wanderer.x - other.x) < preferredGap(wanderer.y, other.y, wanderer.speciesScale, other.speciesScale),
     )
 
@@ -471,7 +508,7 @@ export function useWanderers(
         stopLoop()
         return
       }
-      const now = motionTime(timestamp)
+      const now = motionTime(worldId, timestamp)
       const dt = previousTime ? Math.min(0.06, (timestamp - previousTime) / 1000) : 0
       previousTime = timestamp
       const motionDelta = previousMotionTime ? Math.max(0, now - previousMotionTime) : 0
@@ -501,10 +538,15 @@ export function useWanderers(
           const step = wanderer.speed * MOTION_PACE * dt
           wanderer.x += direction * step
           updateFacingDuringWalk(wanderer, direction, step)
-          const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
-          wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
-          wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
-          const bob = -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, step, dt)
+          else {
+            const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
+            wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45 * wanderer.gaitRate
+            wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
+          }
+          const bob = wanderer.element.dataset.animalId === 'crab'
+            ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
+            : -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
           setTransform(wanderer, wanderer.legAngle, bob)
           const halfWidth = scaledWidth(wanderer.y, wanderer.speciesScale) / 2
           if (!wanderer.exitNotified && (wanderer.x < -halfWidth || wanderer.x > visibleWidth + halfWidth)) {
@@ -528,6 +570,7 @@ export function useWanderers(
           const dy = wanderer.targetY - wanderer.y
           const distance = Math.hypot(dx, dy)
           const step = wanderer.speed * MOTION_PACE * dt
+          const walked = Math.min(distance, step)
           if (distance < 1.2 || step >= distance) {
             wanderer.x = wanderer.targetX
             wanderer.y = wanderer.targetY
@@ -539,14 +582,23 @@ export function useWanderers(
             wanderer.x += dx / distance * step
             wanderer.y += dy / distance * step
           }
-          const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
-          wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
-          wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
-          const bob = -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, walked, dt)
+          else {
+            const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
+            wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
+            wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
+          }
+          const bob = wanderer.element.dataset.animalId === 'crab'
+            ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
+            : -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
           setTransform(wanderer, wanderer.legAngle, bob)
           continue
         }
         if (!wanderer.active) {
+          if (wanderer.element.dataset.animalId === 'crab') {
+            advanceCrabGait(wanderer, 0, dt)
+            setTransform(wanderer, wanderer.legAngle, 0)
+          }
           updateIdleParts(wanderer, null)
           continue
         }
@@ -604,6 +656,7 @@ export function useWanderers(
         }
 
         let walking = false
+        let walkedDistance = 0
         if (!acting && !createdPaused && wanderer.mode === 'pause' && now >= wanderer.pauseUntil) {
           chooseTarget(wanderer, currentBounds)
           wanderer.mode = 'walk'
@@ -622,8 +675,8 @@ export function useWanderers(
             const direction = Math.sign(dx)
             const blocked = wanderers.some((other) => {
               if (other === wanderer || other.leaving || other.hidden) return false
-              const currentLane = Math.abs(wanderer.y - other.y) <= LANE_TOLERANCE
-              const nextLane = Math.abs(nextY - other.y) <= LANE_TOLERANCE
+              const currentLane = Math.abs(wanderer.y - other.y) <= geometry.laneTolerance
+              const nextLane = Math.abs(nextY - other.y) <= geometry.laneTolerance
               if (!nextLane) return false
               const gap = preferredGap(nextY, other.y, wanderer.speciesScale, other.speciesScale)
               const nextGap = Math.abs(nextX - other.x)
@@ -637,6 +690,7 @@ export function useWanderers(
               wanderer.pauseUntil = now + randomBetween(0.4, 0.9)
             } else {
               walking = true
+              walkedDistance = step
               updateFacingDuringWalk(wanderer, direction, Math.abs(dx / distance * step))
               wanderer.x = nextX
               wanderer.y = nextY
@@ -648,19 +702,24 @@ export function useWanderers(
         let roarBob = 0
         if (isTrex && actionActive && wanderer.actionElapsed >= 0.09 && wanderer.actionElapsed < 1.09) roarBob = -2
         if (walking) {
-          const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
-          wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
-          wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * LEG_SWING
-        }
+          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, walkedDistance, dt)
+          else {
+            const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
+            wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
+            wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * LEG_SWING
+          }
+        } else if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, 0, dt)
         else wanderer.legAngle += (0 - wanderer.legAngle) * Math.min(1, dt * 8)
-        const bob = -Math.abs(wanderer.legAngle / amplitude) * 3 * (wanderer.biped ? 1.4 : 1)
+        const bob = wanderer.element.dataset.animalId === 'crab'
+          ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
+          : -Math.abs(wanderer.legAngle / amplitude) * 3 * (wanderer.biped ? 1.4 : 1)
         setTransform(wanderer, wanderer.legAngle, bob + roarBob)
       }
 
       for (let i = 0; i < wanderers.length; i += 1) for (let j = i + 1; j < wanderers.length; j += 1) {
         const a = wanderers[i], b = wanderers[j]
         if (a.leaving || a.hidden || b.leaving || b.hidden) continue
-        if (Math.abs(a.y - b.y) > LANE_TOLERANCE) continue
+        if (Math.abs(a.y - b.y) > geometry.laneTolerance) continue
         const gap = preferredGap(a.y, b.y, a.speciesScale, b.speciesScale)
         if (Math.abs(a.x - b.x) >= gap) continue
         const candidates = [a, b].filter((actor) => actor.active && !actor.entering && !actor.leaving && !actor.hidden && actor.actionStart === null)
@@ -685,11 +744,16 @@ export function useWanderers(
           } else chooseTarget(choice.actor, currentBounds)
           choice.actor.mode = 'walk'
           choice.actor.speed = Math.max(choice.actor.speed, 38 * choice.actor.speedScale)
-          const legLength = Math.max(1, choice.actor.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(choice.actor.y, choice.actor.speciesScale))
-          choice.actor.walkPhase += dt * choice.actor.speed * MOTION_PACE / legLength * 3.45
-          const amplitude = choice.actor.legAmplitude
-          choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude * LEG_SWING
-          setTransform(choice.actor, choice.actor.legAngle, -Math.abs(choice.actor.legAngle / amplitude) * 3 * (choice.actor.biped ? 1.4 : 1))
+          if (choice.actor.element.dataset.animalId === 'crab') {
+            advanceCrabGait(choice.actor, step, dt)
+            setTransform(choice.actor, choice.actor.legAngle, -Math.abs(Math.sin(choice.actor.walkPhase * 2)) * 1.5 * choice.actor.legAngle)
+          } else {
+            const legLength = Math.max(1, choice.actor.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(choice.actor.y, choice.actor.speciesScale))
+            choice.actor.walkPhase += dt * choice.actor.speed * MOTION_PACE / legLength * 3.45 * choice.actor.gaitRate
+            const amplitude = choice.actor.legAmplitude
+            choice.actor.legAngle = Math.sin(choice.actor.walkPhase) * amplitude * LEG_SWING
+            setTransform(choice.actor, choice.actor.legAngle, -Math.abs(choice.actor.legAngle / amplitude) * 3 * (choice.actor.biped ? 1.4 : 1))
+          }
           break
         }
       }
@@ -777,7 +841,7 @@ export function useWanderers(
         savedWanderers.set(wanderer.id, state as WandererState)
       }
     }
-  }, [creationKey, layerRef, sceneRef, onActorExited])
+  }, [creationKey, geometry, layerRef, sceneRef, onActorExited, viewHeight, viewWidth, worldId])
 
   useLayoutEffect(() => {
     if (paused) loopRef.current?.pause()

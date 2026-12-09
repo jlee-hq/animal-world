@@ -1,4 +1,4 @@
-import { ANIMAL_SPECS, BRACHIOSAURUS, PTERANODON, STEGOSAURUS, TREX, TRICERATOPS, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion } from './animalSpecs'
+import { ANIMAL_SPECS, BRACHIOSAURUS, CRAB, PTERANODON, SEATURTLE, STEGOSAURUS, TREX, TRICERATOPS, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion, type WorldId } from './animalSpecs'
 import { GENERATED_ANIMALS } from './animals.generated'
 
 export type { AnimalId, PartSpec } from './animalSpecs'
@@ -12,6 +12,8 @@ export type GeneratedPart = {
   pivot?: { x: number; y: number }
   motion?: 'leg' | 'wing' | 'idle'
   phase?: number
+  motionAmplitude?: number
+  motionRate?: number
   idle?: IdleMotion
   bend?: BendSpec & {
     cut: [[number, number], [number, number]]
@@ -288,7 +290,14 @@ export async function loadRoarLayers(animal: RasterAnimal) {
   return { original, fixed, shade }
 }
 
-export function prepareAmbientAssets(includeTrex: boolean): AmbientAnimal[] {
+export function prepareAmbientAssets(includeTrex: boolean, world: WorldId = 'valley'): AmbientAnimal[] {
+  if (world === 'ocean') {
+    return [SEATURTLE, CRAB].map((animal) => ({
+      id: `ambient-${animal.id}`,
+      animalId: animal.id,
+      parts: ambientParts(getAnimal(animal.id), 'original.webp'),
+    }))
+  }
   const ground = [TRICERATOPS, STEGOSAURUS, BRACHIOSAURUS, ...(includeTrex ? [TREX] : [])]
     .map((animal) => ({ id: `ambient-${animal.id}`, animalId: animal.id, parts: ambientParts(getAnimal(animal.id), 'original.webp') }))
   return [

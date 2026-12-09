@@ -1,4 +1,4 @@
-const CACHE_NAME = 'little-wild-v18'
+const CACHE_NAME = 'little-wild-v25'
 // Resolve paths against the worker's own folder so the app works under any base path (e.g. GitHub Pages)
 const ROOT = new URL('./', self.location).href
 const ANIMAL_MASKS = {
@@ -8,6 +8,8 @@ const ANIMAL_MASKS = {
   velociraptor: ['body', 'legFar', 'legNear'],
   trex: ['body', 'legFar', 'legNear', 'head', 'headRoar'],
   pteranodon: ['body', 'wingFar', 'wingNear'],
+  seaturtle: ['body', 'rearFlipper', 'frontFlipper'],
+  crab: ['body', 'legLeft1', 'legLeft2', 'legLeft3', 'legRight1', 'legRight2', 'legRight3'],
 }
 const ANIMAL_FILES = Object.entries(ANIMAL_MASKS).flatMap(([id, parts]) => [
   ...['original', 'original-hd', 'fixed', 'fixed-hd', 'shade', 'shade-hd', 'thumb'].map((file) => `animals/${id}/${file}.webp`),
@@ -20,6 +22,7 @@ const APP_SHELL = [
   'manifest.webmanifest',
   'little-wild.svg',
   'scenes/dinosaur-valley.webp',
+  'scenes/ocean.webp',
   'sprites/fern.webp',
   ...ANIMAL_FILES,
 ].map((path) => new URL(path, ROOT).href)

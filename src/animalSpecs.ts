@@ -3,6 +3,7 @@ export type CutRegion = {
   side: 1 | -1
   bbox?: [number, number, number, number]
   overlap?: number
+  seed?: [number, number]
   clip?: [number, number][]
   clipBleed?: number
 }
@@ -26,11 +27,15 @@ export type PartSpec = {
   idle?: IdleMotion
   bend?: BendSpec
   overlap?: number
+  motionAmplitude?: number
+  motionRate?: number
 }
 
-export type AnimalId = 'triceratops' | 'stegosaurus' | 'brachiosaurus' | 'velociraptor' | 'trex' | 'pteranodon'
+export type AnimalId = 'triceratops' | 'stegosaurus' | 'brachiosaurus' | 'velociraptor' | 'trex' | 'pteranodon' | 'seaturtle' | 'crab'
+export type WorldId = 'valley' | 'ocean'
 export type AnimalSpec = {
   id: AnimalId
+  world: WorldId
   name: string
   width: 1536
   height: 1024
@@ -41,10 +46,17 @@ export type AnimalSpec = {
   biped: boolean
   parts: PartSpec[]
   flatRegions?: [number, number][][]
+  canMirror?: boolean
+  legAmplitude?: number
+  legRate?: number
+  skySpeed?: [number, number]
+  bodyBobAmplitude?: number
+  bodyBobRate?: number
 }
 
 export const TRICERATOPS: AnimalSpec = {
   id: 'triceratops',
+  world: 'valley',
   name: 'Triceratops',
   width: 1536,
   height: 1024,
@@ -90,6 +102,7 @@ export const TRICERATOPS: AnimalSpec = {
 
 export const PTERANODON: AnimalSpec = {
   id: 'pteranodon',
+  world: 'valley',
   name: 'Pteranodon',
   width: 1536,
   height: 1024,
@@ -120,6 +133,7 @@ export const PTERANODON: AnimalSpec = {
 
 export const STEGOSAURUS: AnimalSpec = {
   id: 'stegosaurus',
+  world: 'valley',
   name: 'Stegosaurus',
   width: 1536,
   height: 1024,
@@ -168,6 +182,7 @@ export const STEGOSAURUS: AnimalSpec = {
 
 export const BRACHIOSAURUS: AnimalSpec = {
   id: 'brachiosaurus',
+  world: 'valley',
   name: 'Brachiosaurus',
   width: 1536,
   height: 1024,
@@ -196,6 +211,7 @@ export const BRACHIOSAURUS: AnimalSpec = {
 
 export const VELOCIRAPTOR: AnimalSpec = {
   id: 'velociraptor',
+  world: 'valley',
   name: 'Velociraptor',
   width: 1536,
   height: 1024,
@@ -236,6 +252,7 @@ export const VELOCIRAPTOR: AnimalSpec = {
 
 export const TREX: AnimalSpec = {
   id: 'trex',
+  world: 'valley',
   name: 'T. rex',
   width: 1536,
   height: 1024,
@@ -254,6 +271,81 @@ export const TREX: AnimalSpec = {
   ],
 }
 
+export const SEATURTLE: AnimalSpec = {
+  id: 'seaturtle',
+  world: 'ocean',
+  name: 'Sea Turtle',
+  width: 1536,
+  height: 1024,
+  baseColor: '#ffffff',
+  habitat: 'sky',
+  scale: 1.4,
+  walkSpeed: 0.7,
+  biped: false,
+  skySpeed: [24, 42],
+  bodyBobAmplitude: 3.4,
+  bodyBobRate: 1.1,
+  parts: [
+    {
+      id: 'rearFlipper',
+      region: {
+        cut: [[85, 570], [360, 600]],
+        side: -1,
+        bbox: [85, 540, 360, 770],
+        overlap: 40,
+        seed: [230, 680],
+      },
+      pivot: { x: 310, y: 620 },
+      motion: 'wing',
+      phase: 0.15,
+      layer: 'behind',
+      motionAmplitude: 10,
+      motionRate: 0.55,
+    },
+    {
+      id: 'frontFlipper',
+      region: {
+      cut: [[640, 712], [1070, 680]],
+      side: -1,
+      bbox: [640, 560, 1070, 930],
+      overlap: 80,
+        seed: [860, 790],
+      },
+      pivot: { x: 1004, y: 650 },
+      motion: 'wing',
+      phase: 1.25,
+      layer: 'behind',
+      motionAmplitude: 24,
+      motionRate: 1.05,
+      overlap: 48,
+    },
+  ],
+}
+
+export const CRAB: AnimalSpec = {
+  id: 'crab',
+  world: 'ocean',
+  name: 'Crab',
+  width: 1536,
+  height: 1024,
+  baseColor: '#ffffff',
+  habitat: 'ground',
+  scale: 1,
+  walkSpeed: 1.25,
+  biped: false,
+  canMirror: false,
+  legAmplitude: 14,
+  legRate: 1,
+  parts: [
+    { id: 'legLeft1', region: { cut: [[170, 650], [330, 650]], side: -1, bbox: [170, 620, 330, 920], overlap: 72, seed: [225, 790] }, pivot: { x: 300, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legLeft2', region: { cut: [[300, 645], [450, 645]], side: -1, bbox: [300, 620, 450, 920], overlap: 72, seed: [370, 840] }, pivot: { x: 405, y: 645 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legLeft3', region: { cut: [[430, 650], [570, 650]], side: -1, bbox: [430, 620, 570, 920], overlap: 72, seed: [540, 840] }, pivot: { x: 500, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legRight1', region: { cut: [[1206, 650], [1346, 650]], side: -1, bbox: [1206, 620, 1346, 936], overlap: 72, seed: [1306, 840] }, pivot: { x: 1236, y: 650 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legRight2', region: { cut: [[1072, 660], [1208, 660]], side: -1, bbox: [1072, 640, 1208, 936], overlap: 72, seed: [1160, 860] }, pivot: { x: 1131, y: 660 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legRight3', region: { cut: [[928, 700], [1072, 700]], side: -1, bbox: [928, 630, 1072, 936], overlap: 72, seed: [996, 840] }, pivot: { x: 1036, y: 700 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+  ],
+}
+
 export const ANIMAL_SPECS: AnimalSpec[] = [
   TRICERATOPS,
   STEGOSAURUS,
@@ -261,4 +353,6 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
   VELOCIRAPTOR,
   TREX,
   PTERANODON,
+  SEATURTLE,
+  CRAB,
 ]

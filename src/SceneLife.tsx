@@ -203,6 +203,46 @@ export function SceneLife() {
   )
 }
 
+const oceanBubbles = [
+  { x: 62, y: 407, r: 4, duration: 10, delay: -2 },
+  { x: 105, y: 376, r: 6, duration: 13, delay: -8 },
+  { x: 260, y: 397, r: 5, duration: 11, delay: -5 },
+  { x: 435, y: 412, r: 4, duration: 12, delay: -10 },
+  { x: 620, y: 389, r: 6, duration: 14, delay: -4 },
+  { x: 805, y: 407, r: 4, duration: 11, delay: -7 },
+  { x: 922, y: 381, r: 5, duration: 13, delay: -1 },
+  { x: 966, y: 412, r: 3, duration: 9, delay: -6 },
+]
+
+const oceanRays = [
+  { d: 'M75 31 108 35 200 181 161 174Z', duration: 19, delay: -3 },
+  { d: 'M287 28 322 31 371 162 337 158Z', duration: 23, delay: -11 },
+  { d: 'M565 29 600 30 656 179 615 172Z', duration: 21, delay: -7 },
+  { d: 'M842 29 875 27 923 155 889 153Z', duration: 25, delay: -16 },
+]
+
+export function OceanLife() {
+  return (
+    <g className="ocean-life" aria-hidden="true" pointerEvents="none">
+      {oceanRays.map((ray, index) => (
+        <path d={ray.d} fill="#e8fcff" key={index} opacity=".12">
+          <animate attributeName="opacity" begin={`${ray.delay}s`} dur={`${ray.duration}s`} repeatCount="indefinite" values=".06;.2;.08;.16;.06" />
+          <animateTransform attributeName="transform" begin={`${ray.delay}s`} dur={`${ray.duration * 1.4}s`} from="-4 0" repeatCount="indefinite" to="8 0" type="translate" />
+        </path>
+      ))}
+      {oceanBubbles.map((bubble, index) => (
+        <g key={index} transform={`translate(${bubble.x} ${bubble.y})`}>
+          <animateTransform additive="sum" attributeName="transform" begin={`${bubble.delay}s`} dur={`${bubble.duration}s`} from="0 0" repeatCount="indefinite" to={`${(index % 2 ? 7 : -7)} -330`} type="translate" />
+          <circle r={bubble.r} fill="#d6f8ff" opacity=".28">
+            <animate attributeName="opacity" begin={`${bubble.delay}s`} dur={`${bubble.duration}s`} repeatCount="indefinite" values=".1;.55;.3;.1" />
+          </circle>
+          <circle cx={-bubble.r * .28} cy={-bubble.r * .3} r={bubble.r * .22} fill="#fff" opacity=".72" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
 export function ForegroundFerns() {
   return (
     <g className="foreground-ferns" aria-hidden="true">

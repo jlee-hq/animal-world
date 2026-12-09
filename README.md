@@ -38,7 +38,7 @@ The bake produces a color original, fixed outlines and eye highlights, multiply 
 
 ## Art sources
 
-The valley background, Triceratops and Pteranodon art, and fern sprite were generated with Scenario (GPT Image 2.6). Stegosaurus, Brachiosaurus, Velociraptor, and T. rex were generated with Scenario; the Brachiosaurus extra leg was removed and its front legs separated by inpainting. Source animal PNGs are kept in `art/animals/`; their runtime versions are baked to WebP. The water, clouds, and butterflies are SVG drawn in code.
+The valley background, Triceratops and Pteranodon art, and fern sprite were generated with Scenario (GPT Image 2.6). Stegosaurus, Brachiosaurus, Velociraptor, and T. rex were generated with Scenario; the Brachiosaurus extra leg was removed and its front legs separated by inpainting. The ocean background, Sea Turtle, and Crab were generated with Scenario (GPT Image 2.6 Sunburst). Source animal PNGs are kept in `art/animals/`; their runtime versions are baked to WebP. The water, clouds, bubbles, and other scene-life effects are SVG drawn in code.
 
 ## Deploy
 
