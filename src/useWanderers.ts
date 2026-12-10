@@ -10,9 +10,12 @@ const IMAGE_WIDTH = 768
 const IMAGE_HEIGHT = 512
 const BASE_GROUND_SCALE = 0.8
 const PHONE_SCALE = 0.8
+const OCEAN_GROUND_DEPTH_SCALE = 0.81
+const OCEAN_NARROW_SCALE = 0.49
 const PREFERRED_GAP = 0.92
 const CRAB_STEP_LENGTH = 38
 const CRAB_LEG_SWING = 14
+const OCTOPUS_STEP_LENGTH = 48
 type Position = { x: number; y: number }
 type Bounds = { left: number; right: number }
 type IdlePartPattern = 'tailSwish' | 'headBump' | 'stretch'
@@ -129,6 +132,9 @@ export function useWanderers(
     }
     const speciesLegRate = (id: string) => getAnimal(id as AnimalId).legRate ?? 1
     const scaleFor = (y: number, size = 1) => {
+      if (worldId === 'ocean') {
+        return BASE_GROUND_SCALE * OCEAN_GROUND_DEPTH_SCALE * (visibleWidth < 600 ? OCEAN_NARROW_SCALE : 1) * size
+      }
       const depth = Math.max(0, Math.min(1, (y - geometry.top) / (geometry.bottom - geometry.top)))
       return BASE_GROUND_SCALE * (0.62 + depth * 0.38) * (visibleWidth < 600 ? PHONE_SCALE : 1) * size
     }
@@ -343,7 +349,12 @@ export function useWanderers(
       wanderer.x = bounds.visibleWidth + scaledWidth(position.y, wanderer.speciesScale) / 2 + 1
       wanderer.facing = -1
       wanderer.entering = true
-      wanderer.speed *= 1.3
+      if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) {
+        const entrySeconds = 5.5
+        wanderer.speed = Math.hypot(wanderer.targetX - wanderer.x, wanderer.targetY - wanderer.y) / (MOTION_PACE * entrySeconds)
+      } else {
+        wanderer.speed *= 1.3
+      }
       wanderer.mode = 'pause'
       wanderer.pauseUntil = Number.POSITIVE_INFINITY
     }
@@ -351,6 +362,13 @@ export function useWanderers(
     const setTransform = (wanderer: Wanderer, angle = 0, bob = 0) => {
       const scale = scaleFor(wanderer.y, wanderer.speciesScale)
       const facing = wanderer.canMirror ? wanderer.facing : 1
+      const isOctopus = wanderer.element.dataset.animalId === 'octopus'
+      const gaitBlend = isOctopus ? Math.max(0, Math.min(1, wanderer.legAngle)) : 0
+      const stride = Math.sin(wanderer.walkPhase)
+      const waddle = isOctopus ? stride * 5 * gaitBlend : angle
+      const squashY = isOctopus ? 1 + (-0.005 + 0.045 * Math.sin(wanderer.walkPhase * 2)) * gaitBlend : 1
+      const squashX = isOctopus ? 1 / squashY : 1
+      const hop = isOctopus ? -Math.abs(stride) * DINO_HEIGHT * 2 * 0.025 * gaitBlend : 0
       setAttributeIfChanged(
         wanderer.element,
         'transform',
@@ -362,14 +380,26 @@ export function useWanderers(
       if (wanderer.element.dataset.animalId === 'crab') {
         setAttributeIfChanged(wanderer.element, 'data-crab-step-phase', wanderer.walkPhase.toFixed(3))
         setAttributeIfChanged(wanderer.element, 'data-crab-gait-blend', wanderer.legAngle.toFixed(3))
+      } else if (wanderer.element.dataset.animalId === 'octopus') {
+        setAttributeIfChanged(wanderer.element, 'data-octopus-step-phase', wanderer.walkPhase.toFixed(3))
+        setAttributeIfChanged(wanderer.element, 'data-octopus-gait-blend', wanderer.legAngle.toFixed(3))
+        setAttributeIfChanged(wanderer.element, 'data-octopus-waddle-angle', waddle.toFixed(3))
+        setAttributeIfChanged(wanderer.element, 'data-octopus-squash-y', squashY.toFixed(4))
+        setAttributeIfChanged(wanderer.element, 'data-octopus-hop', hop.toFixed(3))
       }
       const isTrex = wanderer.element.dataset.animalId === 'trex'
       setAttributeIfChanged(wanderer.element, 'data-acting', String(wanderer.actionStart !== null))
       setAttributeIfChanged(wanderer.element, 'data-action-start', wanderer.actionStartedAt?.toFixed(2) ?? '')
       setAttributeIfChanged(wanderer.element, 'data-action-count', String(wanderer.actionCount))
       setAttributeIfChanged(wanderer.element, 'data-roaring', String(isTrex && wanderer.actionStart !== null))
-      if (wanderer.body) setAttributeIfChanged(wanderer.body, 'transform', `translate(0 ${bob.toFixed(2)})`)
-      const isCrab = wanderer.element.dataset.animalId === 'crab'
+      if (wanderer.body) {
+        const bodyTransform = isOctopus
+          ? `translate(0 ${hop.toFixed(3)}) translate(${DINO_WIDTH / 2} ${DINO_HEIGHT * 2}) rotate(${waddle.toFixed(3)}) scale(${squashX.toFixed(4)} ${squashY.toFixed(4)}) translate(${-DINO_WIDTH / 2} ${-DINO_HEIGHT * 2})`
+          : `translate(0 ${bob.toFixed(2)})`
+        setAttributeIfChanged(wanderer.body, 'transform', bodyTransform)
+      }
+      const animalId = wanderer.element.dataset.animalId
+      const isCrab = animalId === 'crab'
       for (const leg of wanderer.legs.values()) {
         const pivot = leg.dataset.pivot?.split(',').map(Number) ?? []
         if (pivot.length !== 2) continue
@@ -377,16 +407,24 @@ export function useWanderers(
         const swing = isCrab
           ? Math.sin(wanderer.walkPhase + phase) * (Number(leg.dataset.motionAmplitude) || CRAB_LEG_SWING) * Math.max(0, wanderer.legAngle)
           : angle * Math.cos(phase)
-        setAttributeIfChanged(leg, 'transform', `rotate(${swing.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
+        const bands = Array.from(leg.querySelectorAll<SVGGElement>('[data-bend-band]'))
+        if (bands.length) {
+          for (const band of bands) {
+            const fraction = Number(band.dataset.bendFraction) || 1
+            setAttributeIfChanged(band, 'transform', `rotate(${(swing * fraction).toFixed(2)} ${pivot[0]} ${pivot[1]})`)
+          }
+        } else setAttributeIfChanged(leg, 'transform', `rotate(${swing.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
       }
       if (wanderer.head) setAttributeIfChanged(wanderer.head, 'opacity', (1 - wanderer.roarOpacity).toFixed(3))
       if (wanderer.headRoar) setAttributeIfChanged(wanderer.headRoar, 'opacity', wanderer.roarOpacity.toFixed(3))
       setAttributeIfChanged(wanderer.element, 'data-roar-opacity', wanderer.roarOpacity.toFixed(3))
     }
-    const advanceCrabGait = (wanderer: Wanderer, distance: number, dt: number) => {
-      if (wanderer.element.dataset.animalId !== 'crab') return
+    const advanceDistanceGait = (wanderer: Wanderer, distance: number, dt: number) => {
+      const isCrab = wanderer.element.dataset.animalId === 'crab'
+      const isOctopus = wanderer.element.dataset.animalId === 'octopus'
+      if (!isCrab && !isOctopus) return
       if (distance > 0) {
-        wanderer.walkPhase += distance * Math.PI * 2 / CRAB_STEP_LENGTH
+        wanderer.walkPhase += distance * Math.PI * 2 / (isCrab ? CRAB_STEP_LENGTH : OCTOPUS_STEP_LENGTH)
         wanderer.legAngle = Math.min(1, wanderer.legAngle + dt * 8)
       } else {
         wanderer.legAngle = Math.max(0, wanderer.legAngle - dt * 2)
@@ -538,13 +576,13 @@ export function useWanderers(
           const step = wanderer.speed * MOTION_PACE * dt
           wanderer.x += direction * step
           updateFacingDuringWalk(wanderer, direction, step)
-          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, step, dt)
+          if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) advanceDistanceGait(wanderer, step, dt)
           else {
             const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
             wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45 * wanderer.gaitRate
             wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
           }
-          const bob = wanderer.element.dataset.animalId === 'crab'
+          const bob = ['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')
             ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
             : -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
           setTransform(wanderer, wanderer.legAngle, bob)
@@ -582,21 +620,21 @@ export function useWanderers(
             wanderer.x += dx / distance * step
             wanderer.y += dy / distance * step
           }
-          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, walked, dt)
+          if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) advanceDistanceGait(wanderer, walked, dt)
           else {
             const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
             wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
             wanderer.legAngle = Math.sin(wanderer.walkPhase) * wanderer.legAmplitude * LEG_SWING
           }
-          const bob = wanderer.element.dataset.animalId === 'crab'
+          const bob = ['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')
             ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
             : -Math.abs(wanderer.legAngle / wanderer.legAmplitude) * 3 * (wanderer.biped ? 1.4 : 1)
           setTransform(wanderer, wanderer.legAngle, bob)
           continue
         }
         if (!wanderer.active) {
-          if (wanderer.element.dataset.animalId === 'crab') {
-            advanceCrabGait(wanderer, 0, dt)
+          if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) {
+            advanceDistanceGait(wanderer, 0, dt)
             setTransform(wanderer, wanderer.legAngle, 0)
           }
           updateIdleParts(wanderer, null)
@@ -702,15 +740,15 @@ export function useWanderers(
         let roarBob = 0
         if (isTrex && actionActive && wanderer.actionElapsed >= 0.09 && wanderer.actionElapsed < 1.09) roarBob = -2
         if (walking) {
-          if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, walkedDistance, dt)
+          if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) advanceDistanceGait(wanderer, walkedDistance, dt)
           else {
             const legLength = Math.max(1, wanderer.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(wanderer.y, wanderer.speciesScale))
             wanderer.walkPhase += dt * wanderer.speed * MOTION_PACE / legLength * 3.45
             wanderer.legAngle = Math.sin(wanderer.walkPhase) * amplitude * LEG_SWING
           }
-        } else if (wanderer.element.dataset.animalId === 'crab') advanceCrabGait(wanderer, 0, dt)
+        } else if (['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')) advanceDistanceGait(wanderer, 0, dt)
         else wanderer.legAngle += (0 - wanderer.legAngle) * Math.min(1, dt * 8)
-        const bob = wanderer.element.dataset.animalId === 'crab'
+        const bob = ['crab', 'octopus'].includes(wanderer.element.dataset.animalId ?? '')
           ? -Math.abs(Math.sin(wanderer.walkPhase * 2)) * 1.5 * wanderer.legAngle
           : -Math.abs(wanderer.legAngle / amplitude) * 3 * (wanderer.biped ? 1.4 : 1)
         setTransform(wanderer, wanderer.legAngle, bob + roarBob)
@@ -744,8 +782,8 @@ export function useWanderers(
           } else chooseTarget(choice.actor, currentBounds)
           choice.actor.mode = 'walk'
           choice.actor.speed = Math.max(choice.actor.speed, 38 * choice.actor.speedScale)
-          if (choice.actor.element.dataset.animalId === 'crab') {
-            advanceCrabGait(choice.actor, step, dt)
+          if (['crab', 'octopus'].includes(choice.actor.element.dataset.animalId ?? '')) {
+            advanceDistanceGait(choice.actor, step, dt)
             setTransform(choice.actor, choice.actor.legAngle, -Math.abs(Math.sin(choice.actor.walkPhase * 2)) * 1.5 * choice.actor.legAngle)
           } else {
             const legLength = Math.max(1, choice.actor.legLength * DINO_WIDTH / IMAGE_WIDTH * scaleFor(choice.actor.y, choice.actor.speciesScale))

@@ -16,6 +16,7 @@ export type IdleMotion = {
 export type BendSpec = {
   steps: number
   width: number
+  sliceOverlap?: number
 }
 export type PartSpec = {
   id: string
@@ -27,11 +28,12 @@ export type PartSpec = {
   idle?: IdleMotion
   bend?: BendSpec
   overlap?: number
+  rootOverlap?: number
   motionAmplitude?: number
   motionRate?: number
 }
 
-export type AnimalId = 'triceratops' | 'stegosaurus' | 'brachiosaurus' | 'velociraptor' | 'trex' | 'pteranodon' | 'seaturtle' | 'crab'
+export type AnimalId = 'triceratops' | 'stegosaurus' | 'brachiosaurus' | 'velociraptor' | 'trex' | 'pteranodon' | 'seaturtle' | 'crab' | 'shark' | 'whale' | 'octopus' | 'jellyfish'
 export type WorldId = 'valley' | 'ocean'
 export type AnimalSpec = {
   id: AnimalId
@@ -279,7 +281,7 @@ export const SEATURTLE: AnimalSpec = {
   height: 1024,
   baseColor: '#ffffff',
   habitat: 'sky',
-  scale: 1.4,
+  scale: 1.0525,
   walkSpeed: 0.7,
   biped: false,
   skySpeed: [24, 42],
@@ -308,7 +310,7 @@ export const SEATURTLE: AnimalSpec = {
       cut: [[640, 712], [1070, 680]],
       side: -1,
       bbox: [640, 560, 1070, 930],
-      overlap: 80,
+        overlap: 120,
         seed: [860, 790],
       },
       pivot: { x: 1004, y: 650 },
@@ -318,6 +320,7 @@ export const SEATURTLE: AnimalSpec = {
       motionAmplitude: 24,
       motionRate: 1.05,
       overlap: 48,
+      rootOverlap: 60,
     },
   ],
 }
@@ -330,19 +333,48 @@ export const CRAB: AnimalSpec = {
   height: 1024,
   baseColor: '#ffffff',
   habitat: 'ground',
-  scale: 1,
+  scale: 0.6899,
   walkSpeed: 1.25,
   biped: false,
   canMirror: false,
   legAmplitude: 14,
   legRate: 1,
   parts: [
-    { id: 'legLeft1', region: { cut: [[170, 650], [330, 650]], side: -1, bbox: [170, 620, 330, 920], overlap: 72, seed: [225, 790] }, pivot: { x: 300, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
-    { id: 'legLeft2', region: { cut: [[300, 645], [450, 645]], side: -1, bbox: [300, 620, 450, 920], overlap: 72, seed: [370, 840] }, pivot: { x: 405, y: 645 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
-    { id: 'legLeft3', region: { cut: [[430, 650], [570, 650]], side: -1, bbox: [430, 620, 570, 920], overlap: 72, seed: [540, 840] }, pivot: { x: 500, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
-    { id: 'legRight1', region: { cut: [[1206, 650], [1346, 650]], side: -1, bbox: [1206, 620, 1346, 936], overlap: 72, seed: [1306, 840] }, pivot: { x: 1236, y: 650 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
-    { id: 'legRight2', region: { cut: [[1072, 660], [1208, 660]], side: -1, bbox: [1072, 640, 1208, 936], overlap: 72, seed: [1160, 860] }, pivot: { x: 1131, y: 660 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 14 },
-    { id: 'legRight3', region: { cut: [[928, 700], [1072, 700]], side: -1, bbox: [928, 630, 1072, 936], overlap: 72, seed: [996, 840] }, pivot: { x: 1036, y: 700 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 14 },
+    { id: 'legLeft1', region: { cut: [[170, 650], [330, 650]], side: -1, bbox: [170, 620, 330, 920], overlap: 110, seed: [225, 790] }, pivot: { x: 300, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+    { id: 'legLeft2', region: { cut: [[300, 645], [450, 645]], side: -1, bbox: [300, 620, 450, 920], overlap: 110, seed: [370, 840] }, pivot: { x: 405, y: 645 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+    { id: 'legLeft3', region: { cut: [[430, 650], [570, 650]], side: -1, bbox: [430, 620, 570, 920], overlap: 110, seed: [540, 840] }, pivot: { x: 500, y: 650 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+    { id: 'legRight1', region: { cut: [[1206, 650], [1346, 650]], side: -1, bbox: [1206, 620, 1346, 936], overlap: 110, seed: [1306, 840] }, pivot: { x: 1236, y: 650 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+    { id: 'legRight2', region: { cut: [[1072, 660], [1208, 660]], side: -1, bbox: [1072, 640, 1208, 936], overlap: 110, seed: [1160, 860] }, pivot: { x: 1131, y: 660 }, motion: 'leg', phase: 0, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+    { id: 'legRight3', region: { cut: [[928, 700], [1072, 700]], side: -1, bbox: [928, 630, 1072, 936], overlap: 110, seed: [996, 840] }, pivot: { x: 1036, y: 700 }, motion: 'leg', phase: Math.PI, layer: 'behind', overlap: 48, motionAmplitude: 5, rootOverlap: 60 },
+  ],
+}
+
+export const SHARK: AnimalSpec = {
+  id: 'shark', world: 'ocean', name: 'Shark', width: 1536, height: 1024, baseColor: '#ffffff',
+  habitat: 'sky', scale: 1.3753, walkSpeed: 1.5, biped: false, skySpeed: [40, 58], bodyBobAmplitude: 2, bodyBobRate: 1.4,
+  parts: [
+    { id: 'tail', region: { cut: [[390, 520], [390, 620]], side: -1, bbox: [70, 300, 500, 780], overlap: 54, seed: [210, 540] }, pivot: { x: 420, y: 570 }, motion: 'wing', phase: 0, layer: 'behind', motionAmplitude: 12, motionRate: 1.4, bend: { steps: 24, width: 240, sliceOverlap: 3 }, rootOverlap: 60 },
+  ],
+}
+
+export const WHALE: AnimalSpec = {
+  id: 'whale', world: 'ocean', name: 'Whale', width: 1536, height: 1024, baseColor: '#ffffff',
+  habitat: 'sky', scale: 2.4805, walkSpeed: 0.5, biped: false, skySpeed: [15, 26], bodyBobAmplitude: 2.5, bodyBobRate: 0.6,
+  parts: [],
+}
+
+export const OCTOPUS: AnimalSpec = {
+  id: 'octopus', world: 'ocean', name: 'Octopus', width: 1536, height: 1024, baseColor: '#ffffff',
+  habitat: 'ground', scale: 0.9702, walkSpeed: 1.05, biped: false, canMirror: false,
+  parts: [],
+}
+
+export const JELLYFISH: AnimalSpec = {
+  id: 'jellyfish', world: 'ocean', name: 'Jellyfish', width: 1536, height: 1024, baseColor: '#ffffff',
+  habitat: 'sky', scale: 1.1530, walkSpeed: 0.45, biped: false, canMirror: false, skySpeed: [10, 16],
+  parts: [
+    { id: 'bell', region: { cut: [[400, 470], [1140, 470]], side: 1, bbox: [370, 45, 1165, 525], overlap: 44, seed: [760, 250] }, pivot: { x: 768, y: 450 }, motion: 'wing', phase: 0, layer: 'front', motionAmplitude: 0, motionRate: 0.75 },
+    { id: 'tentacles', region: { cut: [[410, 455], [1130, 455]], side: -1, bbox: [360, 430, 1175, 1000], overlap: 36, seed: [600, 650] }, pivot: { x: 768, y: 475 }, motion: 'wing', phase: Math.PI / 3, layer: 'behind', motionAmplitude: 9, motionRate: 0.75, rootOverlap: 40, bend: { steps: 24, width: 360, sliceOverlap: 3 } },
   ],
 }
 
@@ -355,4 +387,8 @@ export const ANIMAL_SPECS: AnimalSpec[] = [
   PTERANODON,
   SEATURTLE,
   CRAB,
+  SHARK,
+  WHALE,
+  OCTOPUS,
+  JELLYFISH,
 ]

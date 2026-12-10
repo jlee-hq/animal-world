@@ -131,7 +131,7 @@ export const WORLD_CONFIGS: Record<WorldId, WorldConfig> = {
     viewWidth: 1000,
     viewHeight: 560,
     ground: {
-      horizontalInset: 40,
+      horizontalInset: 75,
       laneTolerance: 60,
       top: 450,
       bottom: 530,

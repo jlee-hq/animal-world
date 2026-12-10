@@ -202,6 +202,7 @@ function scalePart(part: PartSpec): PartSpec {
     ...part,
     region,
     bend,
+    rootOverlap: part.rootOverlap === undefined ? undefined : part.rootOverlap * 0.5,
     pivot: { x: part.pivot.x * 0.5, y: part.pivot.y * 0.5 },
     overlap: part.overlap === undefined ? undefined : part.overlap * 0.5,
   }
@@ -362,10 +363,14 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
   }
 
   const parts: GeneratedPart[] = []
-  for (const part of partOrder({ ...spec, parts: spec.parts.map(scalePart) })) {
+  const includeHighDetailMasks = ['shark', 'whale', 'octopus', 'jellyfish'].includes(spec.id)
+  const bakedParts = spec.id === 'whale' ? [] : partOrder({ ...spec, parts: spec.parts.map(scalePart) })
+  for (const part of bakedParts) {
     const file = `mask-${part.id}.webp`
     const bounds = layers.bboxes[part.id]
+    if (!bounds) throw new Error(`Missing baked bounds for ${spec.id}/${part.id}`)
     const [,, maskWidth, maskHeight] = bounds
+    if (!maskWidth || !maskHeight) throw new Error(`Empty baked part mask for ${spec.id}/${part.id}`)
     await writeRgba(
       path.join(targetDirectory, file),
       cropRgba(layers.masks[part.id], bounds, WIDTH),
@@ -374,10 +379,32 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
       true,
     )
     files.push(file)
+    let hdFile: string | undefined
+    let hdBbox: PixelBounds | undefined
+    if (includeHighDetailMasks) {
+      const boundsHd = hdLayers.bboxes[part.id]
+      if (!boundsHd) throw new Error(`Missing HD baked bounds for ${spec.id}/${part.id}`)
+      hdFile = `mask-${part.id}-hd.webp`
+      await writeRgba(
+        path.join(targetDirectory, hdFile),
+        cropRgba(hdLayers.masks[part.id], boundsHd, hdInfo.width),
+        boundsHd[2],
+        boundsHd[3],
+        true,
+      )
+      files.push(hdFile)
+      hdBbox = [
+        boundsHd[0] * WIDTH / hdInfo.width,
+        boundsHd[1] * HEIGHT / hdInfo.height,
+        boundsHd[2] * WIDTH / hdInfo.width,
+        boundsHd[3] * HEIGHT / hdInfo.height,
+      ]
+    }
     parts.push({
       id: part.id,
       file,
       bbox: bounds,
+      ...(hdFile && hdBbox ? { hdFile, hdBbox } : {}),
       ...(part.id === 'body' ? {} : {
         pivot: part.pivot,
         motion: part.motion,
@@ -404,6 +431,19 @@ async function bakeAnimal(spec: AnimalSpec): Promise<[AnimalId, GeneratedAnimal]
       files.push(file)
       parts.push({ id, file, bbox: bounds, layer: 'front' })
     }
+  }
+
+  if (spec.id === 'octopus') {
+    const unusedTentacleMasks = (await fs.readdir(targetDirectory))
+      .filter((file) => /^mask-tentacle(?:Left|Right)\d(?:-hd)?\.webp$/.test(file))
+      .filter((file) => !files.includes(file))
+    await Promise.all(unusedTentacleMasks.map((file) => fs.rm(path.join(targetDirectory, file), { force: true })))
+  }
+  if (spec.id === 'whale') {
+    const unusedMasks = (await fs.readdir(targetDirectory))
+      .filter((file) => /^mask-.*\.webp$/.test(file))
+      .filter((file) => !files.includes(file))
+    await Promise.all(unusedMasks.map((file) => fs.rm(path.join(targetDirectory, file), { force: true })))
   }
 
   return [spec.id, {

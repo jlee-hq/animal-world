@@ -1,4 +1,4 @@
-const CACHE_NAME = 'little-wild-v25'
+const CACHE_NAME = 'little-wild-v28'
 // Resolve paths against the worker's own folder so the app works under any base path (e.g. GitHub Pages)
 const ROOT = new URL('./', self.location).href
 const ANIMAL_MASKS = {
@@ -10,10 +10,15 @@ const ANIMAL_MASKS = {
   pteranodon: ['body', 'wingFar', 'wingNear'],
   seaturtle: ['body', 'rearFlipper', 'frontFlipper'],
   crab: ['body', 'legLeft1', 'legLeft2', 'legLeft3', 'legRight1', 'legRight2', 'legRight3'],
+  shark: ['body', 'tail'],
+  whale: ['body', 'flukes'],
+  octopus: ['body'],
+  jellyfish: ['body', 'bell', 'tentacles'],
 }
 const ANIMAL_FILES = Object.entries(ANIMAL_MASKS).flatMap(([id, parts]) => [
   ...['original', 'original-hd', 'fixed', 'fixed-hd', 'shade', 'shade-hd', 'thumb'].map((file) => `animals/${id}/${file}.webp`),
   ...parts.map((part) => `animals/${id}/mask-${part}.webp`),
+  ...(['shark', 'whale', 'octopus', 'jellyfish'].includes(id) ? parts.map((part) => `animals/${id}/mask-${part}-hd.webp`) : []),
   ...(id === 'trex' ? ['animals/trex/roar-original.webp', 'animals/trex/roar-fixed.webp', 'animals/trex/roar-shade.webp'] : []),
   ...(id === 'pteranodon' ? ['animals/pteranodon/teal.webp'] : []),
 ])

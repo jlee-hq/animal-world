@@ -1,4 +1,4 @@
-import { ANIMAL_SPECS, BRACHIOSAURUS, CRAB, PTERANODON, SEATURTLE, STEGOSAURUS, TREX, TRICERATOPS, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion, type WorldId } from './animalSpecs'
+import { ANIMAL_SPECS, BRACHIOSAURUS, CRAB, JELLYFISH, OCTOPUS, PTERANODON, SEATURTLE, SHARK, STEGOSAURUS, TREX, TRICERATOPS, WHALE, type AnimalId, type AnimalSpec, type BendSpec, type IdleMotion, type WorldId } from './animalSpecs'
 import { GENERATED_ANIMALS } from './animals.generated'
 
 export type { AnimalId, PartSpec } from './animalSpecs'
@@ -9,6 +9,8 @@ export type GeneratedPart = {
   id: AnimalPartId
   file: string
   bbox: PixelBounds
+  hdFile?: string
+  hdBbox?: PixelBounds
   pivot?: { x: number; y: number }
   motion?: 'leg' | 'wing' | 'idle'
   phase?: number
@@ -19,6 +21,7 @@ export type GeneratedPart = {
     cut: [[number, number], [number, number]]
     side: 1 | -1
     overlap: number
+    sliceOverlap?: number
   }
   layer: 'behind' | 'body' | 'front'
 }
@@ -236,7 +239,21 @@ export function composeDerived(
 export async function splitAnimal(
   source: CanvasImageSource,
   derived: DerivedAnimal,
+  animalId?: AnimalId,
 ): Promise<RasterPartImage[]> {
+  if (animalId === 'whale') {
+    const image = canvas(derived.width, derived.height)
+    context(image).drawImage(source, 0, 0, derived.width, derived.height)
+    return [{
+      id: 'body',
+      image: URL.createObjectURL(await canvasBlob(image)),
+      x: 0,
+      y: 0,
+      w: derived.width,
+      h: derived.height,
+      fullImage: true,
+    }]
+  }
   await derived.loadMasks()
   const parts: RasterPartImage[] = []
   for (const part of derived.parts) {
@@ -260,9 +277,24 @@ export async function splitAnimal(
 }
 
 function ambientParts(animal: RasterAnimal, imageFile: string): RasterPartImage[] {
+  const selectedImageFile = ['shark', 'whale', 'octopus', 'jellyfish'].includes(animal.id)
+    ? 'original-hd.webp'
+    : imageFile
+  if (animal.id === 'whale') {
+    return [{
+      id: 'body',
+      image: animalAssetUrl(animal.id, selectedImageFile),
+      x: 0,
+      y: 0,
+      w: manifest[animal.id].width,
+      h: manifest[animal.id].height,
+      fullImage: true,
+    }]
+  }
   return manifest[animal.id].parts.map((part) => {
-    const [x, y, w, h] = part.bbox
-    const partImageFile = part.id === 'headRoar' ? manifest[animal.id].roarOriginal ?? imageFile : imageFile
+    const [x, y, w, h] = part.hdBbox ?? part.bbox
+    const partImageFile = part.id === 'headRoar' ? manifest[animal.id].roarOriginal ?? selectedImageFile : selectedImageFile
+    const maskFile = part.hdFile ?? part.file
     return {
       id: part.id,
       image: animalAssetUrl(animal.id, partImageFile),
@@ -271,7 +303,7 @@ function ambientParts(animal: RasterAnimal, imageFile: string): RasterPartImage[
       w,
       h,
       pivot: part.pivot,
-      mask: animalAssetUrl(animal.id, part.file),
+      mask: animalAssetUrl(animal.id, maskFile),
       fullImage: true,
     }
   })
@@ -292,7 +324,7 @@ export async function loadRoarLayers(animal: RasterAnimal) {
 
 export function prepareAmbientAssets(includeTrex: boolean, world: WorldId = 'valley'): AmbientAnimal[] {
   if (world === 'ocean') {
-    return [SEATURTLE, CRAB].map((animal) => ({
+    return [SEATURTLE, CRAB, SHARK, WHALE, OCTOPUS, JELLYFISH].map((animal) => ({
       id: `ambient-${animal.id}`,
       animalId: animal.id,
       parts: ambientParts(getAnimal(animal.id), 'original.webp'),

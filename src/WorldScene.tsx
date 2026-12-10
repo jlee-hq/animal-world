@@ -14,6 +14,15 @@ const FOOT_Y = 434 * ANIMAL_WIDTH / IMAGE_WIDTH
 const WING_ROOT_PATCH_RADIUS = 110
 const WING_ROOT_PATCH_FEATHER = 15
 const BEND_OVERLAP = 6
+const WHALE_FILTER_MARGIN = 44
+const WHALE_DISPLACEMENT_MAP = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${IMAGE_WIDTH}" height="${IMAGE_HEIGHT}"><defs><linearGradient id="map" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop offset="0%" stop-color="rgb(50% 100% 0%)"/><stop offset="5%" stop-color="rgb(50% 100% 0%)"/>${Array.from({ length: 21 }, (_, index) => {
+    const t = index / 20
+    const weight = 1 - t * t * (3 - 2 * t)
+    const green = 50 + 50 * weight
+    return `<stop offset="${5 + t * 50}%" stop-color="rgb(50% ${green}% 0%)"/>`
+  }).join('')}<stop offset="100%" stop-color="rgb(50% 50% 0%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#map)"/></svg>`,
+)}`
 type RuntimeBend = NonNullable<ReturnType<typeof getGeneratedAnimal>['parts'][number]['bend']>
 
 function makeBendBands(bend: RuntimeBend) {
@@ -25,10 +34,11 @@ function makeBendBands(bend: RuntimeBend) {
   const tangentY = dy / length
   const normalX = (dy / length) * bend.side
   const normalY = (-dx / length) * bend.side
+  const sliceOverlap = bend.sliceOverlap ?? BEND_OVERLAP
   const bandWidth = bend.width / bend.steps
   const extent = 4000
   return Array.from({ length: bend.steps + 1 }, (_, index) => {
-    const lower = index === 0 ? -bend.overlap : index * bandWidth - BEND_OVERLAP
+    const lower = index === 0 ? -sliceOverlap : index * bandWidth - sliceOverlap
     const upper = index === bend.steps ? 2000 : (index + 1) * bandWidth
     const point = (along: number, distance: number) =>
       `${x0 + tangentX * along + normalX * distance},${y0 + tangentY * along + normalY * distance}`
@@ -126,14 +136,48 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
               const rootPatchId = `wing-root-${actor.id}-${part.id}`
               const partMaskId = `animal-mask-${actor.id}-${part.id}`
               const hasRootPatch = animal.id === 'pteranodon' && spec?.motion === 'wing' && part.pivot
+              const rootPatchRadius = WING_ROOT_PATCH_RADIUS
               const imageX = part.fullImage ? 0 : part.x
               const imageY = part.fullImage ? 0 : part.y
               const imageWidth = part.fullImage ? IMAGE_WIDTH : part.w
               const imageHeight = part.fullImage ? IMAGE_HEIGHT : part.h
               const bend = spec?.bend
               const bendBands = bend ? makeBendBands(bend) : []
+              const whaleFilterId = `whale-displacement-${actor.id.replace(/[^a-zA-Z0-9_-]/g, '')}`
               return (
                 <g key={part.id}>
+                  {animal.id === 'whale' && (
+                    <defs>
+                      <filter
+                        colorInterpolationFilters="sRGB"
+                        filterUnits="userSpaceOnUse"
+                        height={IMAGE_HEIGHT + WHALE_FILTER_MARGIN * 2}
+                        id={whaleFilterId}
+                        primitiveUnits="userSpaceOnUse"
+                        width={IMAGE_WIDTH + WHALE_FILTER_MARGIN * 2}
+                        x={-WHALE_FILTER_MARGIN}
+                        y={-WHALE_FILTER_MARGIN}
+                      >
+                        <feImage
+                          href={WHALE_DISPLACEMENT_MAP}
+                          height={IMAGE_HEIGHT}
+                          preserveAspectRatio="none"
+                          result="whaleDisplacementMap"
+                          width={IMAGE_WIDTH}
+                          x="0"
+                          y="0"
+                        />
+                        <feDisplacementMap
+                          data-whale-displacement
+                          in="SourceGraphic"
+                          in2="whaleDisplacementMap"
+                          scale="0"
+                          xChannelSelector="R"
+                          yChannelSelector="G"
+                        />
+                      </filter>
+                    </defs>
+                  )}
                   {part.mask && (
                     <defs>
                       <mask
@@ -165,35 +209,35 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
                           cy={part.pivot.y}
                           id={`${rootPatchId}-gradient`}
                           gradientUnits="userSpaceOnUse"
-                          r={WING_ROOT_PATCH_RADIUS}
+                          r={rootPatchRadius}
                         >
                           <stop offset="0" stopColor="white" />
                           <stop
-                            offset={(WING_ROOT_PATCH_RADIUS - WING_ROOT_PATCH_FEATHER) / WING_ROOT_PATCH_RADIUS}
+                            offset={(rootPatchRadius - WING_ROOT_PATCH_FEATHER) / rootPatchRadius}
                             stopColor="white"
                           />
                           <stop offset="1" stopColor="white" stopOpacity="0" />
                         </radialGradient>
                         <mask
-                          height={WING_ROOT_PATCH_RADIUS * 2}
+                          height={rootPatchRadius * 2}
                           id={`${rootPatchId}-mask`}
                           maskContentUnits="userSpaceOnUse"
                           maskUnits="userSpaceOnUse"
                           mask-type="alpha"
-                          width={WING_ROOT_PATCH_RADIUS * 2}
-                          x={part.pivot.x - WING_ROOT_PATCH_RADIUS}
-                          y={part.pivot.y - WING_ROOT_PATCH_RADIUS}
+                          width={rootPatchRadius * 2}
+                          x={part.pivot.x - rootPatchRadius}
+                          y={part.pivot.y - rootPatchRadius}
                         >
                           <rect
                             fill={`url(#${rootPatchId}-gradient)`}
-                            height={WING_ROOT_PATCH_RADIUS * 2}
-                            width={WING_ROOT_PATCH_RADIUS * 2}
-                            x={part.pivot.x - WING_ROOT_PATCH_RADIUS}
-                            y={part.pivot.y - WING_ROOT_PATCH_RADIUS}
+                            height={rootPatchRadius * 2}
+                            width={rootPatchRadius * 2}
+                            x={part.pivot.x - rootPatchRadius}
+                            y={part.pivot.y - rootPatchRadius}
                           />
                         </mask>
                       </defs>
-                      <g mask={part.mask ? `url(#${partMaskId})` : undefined}>
+                      <g mask={animal.id === 'pteranodon' && part.mask ? `url(#${partMaskId})` : undefined}>
                         <image
                           href={part.image}
                           mask={`url(#${rootPatchId}-mask)`}
@@ -206,14 +250,27 @@ function AnimalActor({ actor, paused }: { actor: Actor; paused: boolean }) {
                       </g>
                     </>
                   )}
-                  {bend && spec?.pivot ? (
+                  {animal.id === 'whale' ? (
+                    <g data-part-id="body" filter={`url(#${whaleFilterId})`}>
+                      <image
+                        href={part.image}
+                        x={imageX}
+                        y={imageY}
+                        width={imageWidth}
+                        height={imageHeight}
+                        preserveAspectRatio="none"
+                      />
+                    </g>
+                  ) : bend && spec?.pivot ? (
                     <g
                       data-idle-amplitude={spec.idle?.amplitude}
-                      data-idle-part="true"
+                      data-idle-part={spec.motion === 'idle' ? 'true' : undefined}
                       data-idle-pattern={spec.idle?.pattern}
                       data-idle-period={spec.idle?.period}
                       data-part-id={part.id}
+                      data-phase={spec.phase}
                       data-pivot={`${spec.pivot.x},${spec.pivot.y}`}
+                      data-walk-part={spec.motion === 'leg' ? part.id : undefined}
                       data-motion={spec.motion}
                       data-motion-amplitude={spec.motionAmplitude}
                       data-motion-rate={spec.motionRate}

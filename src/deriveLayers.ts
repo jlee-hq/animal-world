@@ -86,6 +86,23 @@ function makePartMask(
     cutLength = Math.hypot(cutDx, cutDy)
     cutOverlap = cutRegion.overlap ?? cutOverlap
   }
+  const insideCutClip = (x: number, y: number) => !cutRegion?.clip
+    || contains(x + 0.5, y + 0.5, cutRegion.clip)
+    || distanceToPolygon(x + 0.5, y + 0.5, cutRegion.clip) <= (cutRegion.clipBleed ?? 3)
+  const applyRootOverlap = () => {
+    if (!part.rootOverlap) return
+    const { x: pivotX, y: pivotY } = part.pivot
+    const radiusSquared = part.rootOverlap * part.rootOverlap
+    const left = Math.max(minX, Math.floor(pivotX - part.rootOverlap))
+    const right = Math.min(maxX, Math.ceil(pivotX + part.rootOverlap))
+    const top = Math.max(minY, Math.floor(pivotY - part.rootOverlap))
+    const bottom = Math.min(maxY, Math.ceil(pivotY + part.rootOverlap))
+    for (let y = top; y <= bottom; y += 1) for (let x = left; x <= right; x += 1) {
+      if ((x - pivotX) ** 2 + (y - pivotY) ** 2 > radiusSquared) continue
+      const index = y * width + x
+      if (mask[index * 4 + 3]) overlap[index] = 1
+    }
+  }
   if (cutRegion?.seed) {
     const [seedX, seedY] = cutRegion.seed.map(Math.floor)
     const seedIndex = seedY * width + seedX
@@ -105,7 +122,7 @@ function makePartMask(
       const p = i * 4
       if (!alpha[p + 3]) continue
       const signedDistance = (((x + 0.5 - cutX) * cutDy - (y + 0.5 - cutY) * cutDx) / cutLength) * cutRegion.side
-      if (signedDistance < 0) continue
+      if (signedDistance < 0 || !insideCutClip(x, y)) continue
       mask[p + 3] = alpha[p + 3]
       if (part.overlap && y < part.pivot.y && y >= part.pivot.y - part.overlap) overlap[i] = 1
       for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
@@ -125,6 +142,7 @@ function makePartMask(
       if (!alpha[p + 3] || mask[p + 3]) continue
       const signedDistance = (((x + 0.5 - cutX) * cutDy - (y + 0.5 - cutY) * cutDx) / cutLength) * cutRegion.side
       if (signedDistance >= 0 || signedDistance < -cutOverlap) continue
+      if (!insideCutClip(x, y)) continue
       let touchesPart = false
       for (let dy = -1; dy <= 1 && !touchesPart; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
         if (!dx && !dy) continue
@@ -140,6 +158,7 @@ function makePartMask(
       mask[p + 3] = alpha[p + 3]
       overlap[i] = 1
     }
+    applyRootOverlap()
     return { mask, overlap }
   }
   for (let y = minY; y <= maxY; y += 1) {
@@ -164,6 +183,7 @@ function makePartMask(
         || (part.overlap && y < part.pivot.y && y >= part.pivot.y - part.overlap)) overlap[i] = 1
     }
   }
+  applyRootOverlap()
   return { mask, overlap }
 }
 

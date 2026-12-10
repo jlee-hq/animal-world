@@ -6,7 +6,16 @@ import { getAnimal } from './animals'
 
 const ANIMAL_WIDTH = 230
 const ANIMAL_HEIGHT = ANIMAL_WIDTH * 512 / 768
-const OCEAN_SWIM_ENTRY_SECONDS = 5.5
+const OCEAN_SWIM_ENTRY_SECONDS: Record<string, number> = {
+  jellyfish: 5.5,
+  seaturtle: 5.5,
+  shark: 5.5,
+  whale: 5.2,
+}
+const OCEAN_SIZE_FACTOR = 0.6
+const OCEAN_NARROW_SCALE = 0.49
+const JELLYFISH_CONTRACTION_FRACTION = 0.3
+const JELLYFISH_VERTICAL_SPEED = 42
 
 type Point = { x: number; y: number }
 type SkyBounds = { width: number; top: number; bottom: number }
@@ -61,6 +70,12 @@ function turtlePower(phase: number) {
   return 1 - t * t * (3 - 2 * t)
 }
 
+function jellyfishPulseSpeed(phaseCycle: number) {
+  return phaseCycle < JELLYFISH_CONTRACTION_FRACTION
+    ? -JELLYFISH_VERTICAL_SPEED
+    : JELLYFISH_VERTICAL_SPEED * JELLYFISH_CONTRACTION_FRACTION / (1 - JELLYFISH_CONTRACTION_FRACTION) * 0.9
+}
+
 export function useSkyWanderers(
   sceneRef: RefObject<HTMLDivElement | null>,
   layerRef: RefObject<SVGGElement | null>,
@@ -77,7 +92,12 @@ export function useSkyWanderers(
 
   useLayoutEffect(() => {
     pausedRef.current = paused
-  }, [paused])
+    if (paused) {
+      layerRef.current?.querySelectorAll('[data-whale-displacement]').forEach((filter) => {
+        setAttributeIfChanged(filter, 'scale', '0')
+      })
+    }
+  }, [layerRef, paused])
 
   useLayoutEffect(() => {
     const scene = sceneRef.current
@@ -123,8 +143,8 @@ export function useSkyWanderers(
         }
       }
       const animal = getAnimal(element.dataset.animalId as AnimalId)
-      const baseScale = randomBetween(0.45, 0.75) * animal.scale
-      const scale = baseScale * (visibleWidth < 600 ? 0.85 : 1)
+      const baseScale = (worldId === 'ocean' ? OCEAN_SIZE_FACTOR : randomBetween(0.45, 0.75)) * animal.scale
+      const scale = baseScale * (visibleWidth < 600 ? (worldId === 'ocean' ? OCEAN_NARROW_SCALE : 0.85) : 1)
       const yRange = Math.max(1, geometry.bottom - geometry.top - ANIMAL_HEIGHT * scale)
       const y = geometry.top + ANIMAL_HEIGHT * scale / 2 + randomBetween(0, yRange)
       const now = motionTime(worldId)
@@ -225,7 +245,10 @@ export function useSkyWanderers(
     ambient.forEach((flyer, index) => {
       const horizontal = xBounds(flyer.scale, visibleWidth)
       flyer.x = horizontal.left + (index + 1) / (ambient.length + 1) * (horizontal.right - horizontal.left)
-      flyer.y = index % 2 === 0 ? yBounds(flyer.scale).min + 14 : yBounds(flyer.scale).max - 12
+      const vertical = yBounds(flyer.scale)
+      flyer.y = flyer.element.dataset.animalId === 'jellyfish'
+        ? (vertical.min + vertical.max) / 2
+        : index % 2 === 0 ? vertical.min + 14 : vertical.max - 12
       flyer.targetX = flyer.x
       flyer.targetY = flyer.y
     })
@@ -234,38 +257,62 @@ export function useSkyWanderers(
       const target = pickTarget(flyer, visibleWidth)
       flyer.targetX = target.x
       flyer.targetY = target.y
-      flyer.y = target.y
-      flyer.x = visibleWidth + ANIMAL_WIDTH * flyer.scale / 2 + 1
-      flyer.facing = -1
+      const animal = getAnimal(flyer.element.dataset.animalId as AnimalId)
+      const jellyfish = animal.id === 'jellyfish'
+      flyer.y = jellyfish ? yBounds(flyer.scale).max + ANIMAL_HEIGHT * flyer.scale / 2 + 1 : target.y
+      flyer.x = jellyfish ? target.x : visibleWidth + ANIMAL_WIDTH * flyer.scale / 2 + 1
+      flyer.facing = jellyfish ? 1 : -1
       flyer.pendingFacing = 0
       flyer.pendingFacingDistance = 0
       flyer.entering = true
-      const animal = getAnimal(flyer.element.dataset.animalId as AnimalId)
       flyer.speed = animal.world === 'ocean'
-        ? Math.hypot(flyer.targetX - flyer.x, flyer.targetY - flyer.y) / (MOTION_PACE * OCEAN_SWIM_ENTRY_SECONDS)
+        ? Math.hypot(flyer.targetX - flyer.x, flyer.targetY - flyer.y) / (MOTION_PACE * OCEAN_SWIM_ENTRY_SECONDS[animal.id])
         : flyer.cruiseSpeed * 1.3
     }
 
     const setTransform = (flyer: Flyer, now: number, bank = 0) => {
       const animal = getAnimal(flyer.element.dataset.animalId as AnimalId)
-      const swimming = animal.id === 'seaturtle'
+      const turtle = animal.id === 'seaturtle'
+      const shark = animal.id === 'shark'
+      const whale = animal.id === 'whale'
+      const jellyfish = animal.id === 'jellyfish'
+      const swimming = turtle || shark || whale
       const frontPhase = Number(flyer.wings.find((wing) => wing.dataset.partId === 'frontFlipper')?.dataset.phase) || 0
       const strokePhase = Number.isFinite(flyer.strokePhase) ? flyer.strokePhase : flyer.phase
-      const power = swimming ? turtlePower(strokePhase + frontPhase) : 0
+      const cycle = ((strokePhase / (Math.PI * 2)) % 1 + 1) % 1
+      const power = turtle || shark ? turtlePower(strokePhase + frontPhase)
+        : whale ? (cycle < 0.5 ? Math.sin(cycle * Math.PI) : 0)
+          : 0
+      const jellyCycle = ((strokePhase / (Math.PI * 2)) % 1 + 1) % 1
+      const contract = jellyCycle < JELLYFISH_CONTRACTION_FRACTION
+        ? Math.sin(jellyCycle / JELLYFISH_CONTRACTION_FRACTION * Math.PI / 2)
+        : 1 - (jellyCycle - JELLYFISH_CONTRACTION_FRACTION) / (1 - JELLYFISH_CONTRACTION_FRACTION)
       const bob = Math.sin(now * (animal.bodyBobRate ?? 2.1) * MOTION_PACE + flyer.phase)
         * (animal.bodyBobAmplitude ?? 2.2) * MOTION_SWING
-      const pitch = swimming ? -3 * power : 0
+      const pitch = turtle ? -3 * power : shark ? bank * 0.35 - 2.5 * power : whale ? -2 * power : 0
+      const facing = animal.canMirror === false ? 1 : flyer.facing
       setAttributeIfChanged(
         flyer.element,
         'transform',
-        `translate(${flyer.x.toFixed(2)} ${flyer.y.toFixed(2)}) scale(${(flyer.facing * flyer.scale).toFixed(3)} ${flyer.scale.toFixed(3)}) rotate(${(bank + pitch).toFixed(2)} ${ANIMAL_WIDTH / 2} ${ANIMAL_HEIGHT / 2}) translate(${-ANIMAL_WIDTH / 2} ${-ANIMAL_HEIGHT / 2})`,
+        `translate(${flyer.x.toFixed(2)} ${flyer.y.toFixed(2)}) scale(${(facing * flyer.scale).toFixed(3)} ${flyer.scale.toFixed(3)}) rotate(${(bank + pitch).toFixed(2)} ${ANIMAL_WIDTH / 2} ${ANIMAL_HEIGHT / 2}) translate(${-ANIMAL_WIDTH / 2} ${-ANIMAL_HEIGHT / 2})`,
       )
       if (flyer.created) setAttributeIfChanged(flyer.element, 'data-position-ready', 'true')
       setAttributeIfChanged(flyer.element, 'data-entering', String(flyer.entering))
       if (swimming) {
         setAttributeIfChanged(flyer.element, 'data-swim-power', power.toFixed(3))
-        setAttributeIfChanged(flyer.element, 'data-swim-speed-factor', (0.55 + 0.9 * power).toFixed(3))
+        setAttributeIfChanged(flyer.element, 'data-swim-speed-factor', (turtle ? 0.55 + 0.9 * power : shark ? 0.82 + 0.48 * power : whale ? 0.28 + 1.2 * power : 1).toFixed(3))
         setAttributeIfChanged(flyer.element, 'data-swim-phase', flyer.strokePhase.toFixed(3))
+      }
+      if (whale) {
+        const displacement = 80 * Math.sin(strokePhase)
+        flyer.element.querySelectorAll('[data-whale-displacement]').forEach((filter) => {
+          setAttributeIfChanged(filter, 'scale', displacement.toFixed(2))
+        })
+      }
+      if (jellyfish) {
+        setAttributeIfChanged(flyer.element, 'data-jelly-contract', contract.toFixed(3))
+        setAttributeIfChanged(flyer.element, 'data-jelly-vertical-speed', jellyfishPulseSpeed(jellyCycle).toFixed(1))
+        setAttributeIfChanged(flyer.element, 'data-jelly-phase', flyer.strokePhase.toFixed(3))
       }
       if (flyer.body) setAttributeIfChanged(flyer.body, 'transform', `translate(0 ${bob.toFixed(2)})`)
       for (const wing of flyer.wings) {
@@ -277,19 +324,35 @@ export function useSkyWanderers(
         let angle: number
         if (swimming && wing.dataset.partId === 'frontFlipper') {
           const cycle = ((strokePhase + phase) / (Math.PI * 2) % 1 + 1) % 1
-          const startAngle = -8
           const sweep = amplitude
+          const startAngle = -Math.min(8, sweep / 3)
           angle = cycle < 0.4
             ? startAngle + sweep * cycle / 0.4
             : startAngle + sweep - sweep * (cycle - 0.4) / 0.6
         } else if (swimming && wing.dataset.partId === 'rearFlipper') {
           angle = Math.sin(strokePhase + phase + Math.PI / 4) * Math.min(10, amplitude)
+        } else if (shark && wing.dataset.partId === 'tail') {
+          angle = Math.sin(strokePhase + phase) * amplitude
+        } else if (whale && wing.dataset.partId === 'flukes') {
+          angle = Math.sin(strokePhase + phase) * amplitude
+        } else if (jellyfish && wing.dataset.partId === 'bell') {
+          const pivotX = pivot[0], pivotY = pivot[1]
+          setAttributeIfChanged(wing, 'transform', `translate(${pivotX} ${pivotY}) scale(${(1 + 0.08 * contract).toFixed(3)} ${(1 - 0.14 * contract).toFixed(3)}) translate(${-pivotX} ${-pivotY})`)
+          continue
+        } else if (jellyfish && wing.dataset.partId === 'tentacles') {
+          angle = Math.sin(strokePhase + phase) * amplitude * (1 - 0.3 * contract)
         } else {
           angle = (flyer.mode === 'flap'
             ? Math.sin(now * rate * MOTION_PACE + phase) * amplitude
             : Math.cos(phase) * 3) * MOTION_SWING
         }
-        setAttributeIfChanged(wing, 'transform', `rotate(${angle.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
+        const bands = Array.from(wing.querySelectorAll<SVGGElement>('[data-bend-band]'))
+        if (bands.length) {
+          for (const band of bands) {
+            const fraction = Number(band.dataset.bendFraction) || 1
+            setAttributeIfChanged(band, 'transform', `rotate(${(angle * fraction).toFixed(2)} ${pivot[0]} ${pivot[1]})`)
+          }
+        } else setAttributeIfChanged(wing, 'transform', `rotate(${angle.toFixed(2)} ${pivot[0]} ${pivot[1]})`)
       }
     }
     const sortByDepth = () => {
@@ -350,13 +413,24 @@ export function useSkyWanderers(
       visibleBottom = currentBounds.bottom
       for (const flyer of flyers) {
         const animal = getAnimal(flyer.element.dataset.animalId as AnimalId)
-        const swimming = animal.id === 'seaturtle'
+        const turtle = animal.id === 'seaturtle'
+        const shark = animal.id === 'shark'
+        const whale = animal.id === 'whale'
+        const jellyfish = animal.id === 'jellyfish'
+        const swimming = turtle || shark || whale
         if (swimming && !Number.isFinite(flyer.strokePhase)) flyer.strokePhase = flyer.phase
         const frontPhase = Number(flyer.wings.find((wing) => wing.dataset.partId === 'frontFlipper')?.dataset.phase) || 0
         const travelStroke = flyer.entering || flyer.leaving
           || (flyer.active && Math.hypot(flyer.targetX - flyer.x, flyer.targetY - flyer.y) > 4)
-        if (swimming) flyer.strokePhase += dt * Math.PI * 2 * (travelStroke ? 1.05 : 0.55)
-        const swimFactor = swimming ? 0.55 + 0.9 * turtlePower(flyer.strokePhase + frontPhase) : 1
+        const strokeRate = turtle ? (travelStroke ? 1.05 : 0.55) : shark ? 1.4 : 0.6
+        if (swimming) flyer.strokePhase += dt * Math.PI * 2 * strokeRate
+        else if (jellyfish) flyer.strokePhase += dt * Math.PI * 2 * 0.75
+        const phaseCycle = ((flyer.strokePhase / (Math.PI * 2)) % 1 + 1) % 1
+        const propulsion = turtle || shark ? turtlePower(flyer.strokePhase + frontPhase)
+          : whale && phaseCycle < 0.5 ? Math.sin(phaseCycle * Math.PI) : 0
+        const swimFactor = turtle ? 0.55 + 0.9 * propulsion
+          : shark ? 0.82 + 0.48 * propulsion
+            : whale ? 0.28 + 1.2 * propulsion : 1
         if (flyer.leaving) {
           if (!flyer.exitDirection) {
             flyer.exitDirection = flyer.x < visibleWidth / 2 ? -1 : 1
@@ -397,7 +471,7 @@ export function useSkyWanderers(
           const dx = flyer.targetX - flyer.x
           const dy = flyer.targetY - flyer.y
           const distance = Math.hypot(dx, dy)
-          const step = flyer.speed * swimFactor * MOTION_PACE * dt
+          const step = flyer.speed * MOTION_PACE * dt
           if (distance < 4 || step >= distance) {
             flyer.x = flyer.targetX
             flyer.y = flyer.targetY
@@ -423,26 +497,26 @@ export function useSkyWanderers(
           flyer.x = Math.min(horizontal.right, Math.max(horizontal.left, flyer.x))
           const target = pickTarget(flyer, visibleWidth)
           flyer.targetX = target.x
-          flyer.targetY = target.y
+          flyer.targetY = jellyfish ? flyer.y : target.y
         }
-        if (now >= flyer.modeUntil) {
+        if (!swimming && !jellyfish && now >= flyer.modeUntil) {
           flyer.mode = flyer.mode === 'flap' ? 'glide' : 'flap'
           flyer.modeUntil = now + (flyer.mode === 'flap' ? randomBetween(2.2, 4) : randomBetween(1.5, 4))
         }
         const dx = flyer.targetX - flyer.x
-        const dy = flyer.targetY - flyer.y
+        const dy = jellyfish ? 0 : flyer.targetY - flyer.y
         const distance = Math.hypot(dx, dy)
         if (distance < 4) {
           const target = pickTarget(flyer, visibleWidth)
           flyer.targetX = target.x
-          flyer.targetY = target.y
+          flyer.targetY = jellyfish ? flyer.y : target.y
           const speedRange = getAnimal(flyer.element.dataset.animalId as AnimalId).skySpeed ?? [40, 70]
           flyer.cruiseSpeed = randomBetween(speedRange[0], speedRange[1])
           flyer.speed = flyer.cruiseSpeed
         } else {
           const step = Math.min(distance, flyer.speed * swimFactor * MOTION_PACE * dt)
           const nextX = flyer.x + dx / distance * step
-          const nextY = flyer.y + dy / distance * step
+          const nextY = jellyfish ? flyer.y : flyer.y + dy / distance * step
           const blocked = flyers.some((other) => {
             if (other === flyer || other.leaving) return false
             const gap = gapFor(flyer, other)
@@ -453,12 +527,32 @@ export function useSkyWanderers(
           if (blocked) {
             const target = pickTarget(flyer, visibleWidth)
             flyer.targetX = target.x
-            flyer.targetY = target.y
+            flyer.targetY = jellyfish ? flyer.y : target.y
           } else {
             flyer.x = nextX
             flyer.y = nextY
             updateFacingDuringWalk(flyer, dx, distance, step)
           }
+        }
+        if (jellyfish) {
+          const vertical = yBounds(flyer.scale)
+          const bandHeight = Math.max(1, vertical.max - vertical.min)
+          const softMargin = bandHeight * 0.18
+          const softTarget = Math.min(vertical.max - softMargin, Math.max(vertical.min + softMargin, flyer.y))
+          flyer.targetY += (softTarget - flyer.targetY) * Math.min(1, dt * 2)
+          const phaseSpeed = jellyfishPulseSpeed(phaseCycle)
+          const distanceToEdge = phaseSpeed < 0 ? flyer.y - vertical.min : vertical.max - flyer.y
+          const edgeScale = Math.max(0.2, Math.min(1, distanceToEdge / softMargin))
+          const pulseSpeed = phaseSpeed * edgeScale
+          const targetNudge = Math.max(
+            -Math.abs(pulseSpeed) * 0.2,
+            Math.min(Math.abs(pulseSpeed) * 0.2, (flyer.targetY - flyer.y) * 0.08),
+          )
+          const safetyMargin = softMargin * 0.25
+          flyer.y = Math.max(
+            vertical.min - safetyMargin,
+            Math.min(vertical.max + safetyMargin, flyer.y + (pulseSpeed + targetNudge) * MOTION_PACE * dt),
+          )
         }
         const verticalDirection = dy / Math.max(1, distance)
         setTransform(flyer, now, Math.max(-6, Math.min(6, verticalDirection * 6 * MOTION_SWING)))

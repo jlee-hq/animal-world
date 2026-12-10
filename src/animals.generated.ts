@@ -777,7 +777,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 0,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -795,7 +795,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 3.141592653589793,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -813,7 +813,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 0,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -831,7 +831,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 3.141592653589793,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -849,7 +849,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 0,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -867,7 +867,7 @@ export const GENERATED_ANIMALS = {
         },
         "motion": "leg",
         "phase": 3.141592653589793,
-        "motionAmplitude": 14,
+        "motionAmplitude": 5,
         "layer": "behind"
       },
       {
@@ -897,6 +897,271 @@ export const GENERATED_ANIMALS = {
       "mask-legRight2.webp",
       "mask-legRight3.webp",
       "mask-body.webp"
+    ]
+  },
+  "shark": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "tail",
+        "file": "mask-tail.webp",
+        "bbox": [
+          41,
+          161,
+          181,
+          221
+        ],
+        "hdFile": "mask-tail-hd.webp",
+        "hdBbox": [
+          41.5,
+          161,
+          180.5,
+          221
+        ],
+        "pivot": {
+          "x": 210,
+          "y": 285
+        },
+        "motion": "wing",
+        "phase": 0,
+        "motionAmplitude": 12,
+        "motionRate": 1.4,
+        "bend": {
+          "steps": 24,
+          "width": 120,
+          "sliceOverlap": 3,
+          "cut": [
+            [
+              195,
+              260
+            ],
+            [
+              195,
+              310
+            ]
+          ],
+          "side": -1,
+          "overlap": 27
+        },
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          0,
+          10,
+          759,
+          492
+        ],
+        "hdFile": "mask-body-hd.webp",
+        "hdBbox": [
+          0,
+          9.5,
+          760,
+          494.5
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp",
+      "mask-tail.webp",
+      "mask-tail-hd.webp",
+      "mask-body.webp",
+      "mask-body-hd.webp"
+    ]
+  },
+  "whale": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp"
+    ]
+  },
+  "octopus": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          122,
+          29,
+          523,
+          454
+        ],
+        "hdFile": "mask-body-hd.webp",
+        "hdBbox": [
+          122,
+          29.5,
+          523,
+          453
+        ],
+        "layer": "body"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp",
+      "mask-body.webp",
+      "mask-body-hd.webp"
+    ]
+  },
+  "jellyfish": {
+    "width": 768,
+    "height": 512,
+    "original": "original.webp",
+    "originalHd": "original-hd.webp",
+    "fixed": "fixed.webp",
+    "fixedHd": "fixed-hd.webp",
+    "shade": "shade.webp",
+    "shadeHd": "shade-hd.webp",
+    "thumb": "thumb.webp",
+    "parts": [
+      {
+        "id": "tentacles",
+        "file": "mask-tentacles.webp",
+        "bbox": [
+          183,
+          226,
+          388,
+          273
+        ],
+        "hdFile": "mask-tentacles-hd.webp",
+        "hdBbox": [
+          184,
+          227,
+          386,
+          270.5
+        ],
+        "pivot": {
+          "x": 384,
+          "y": 237.5
+        },
+        "motion": "wing",
+        "phase": 1.0471975511965976,
+        "motionAmplitude": 9,
+        "motionRate": 0.75,
+        "bend": {
+          "steps": 24,
+          "width": 180,
+          "sliceOverlap": 3,
+          "cut": [
+            [
+              205,
+              227.5
+            ],
+            [
+              565,
+              227.5
+            ]
+          ],
+          "side": -1,
+          "overlap": 18
+        },
+        "layer": "behind"
+      },
+      {
+        "id": "body",
+        "file": "mask-body.webp",
+        "bbox": [
+          88,
+          0,
+          534,
+          456
+        ],
+        "hdFile": "mask-body-hd.webp",
+        "hdBbox": [
+          17.5,
+          0,
+          727.5,
+          486
+        ],
+        "layer": "body"
+      },
+      {
+        "id": "bell",
+        "file": "mask-bell.webp",
+        "bbox": [
+          191,
+          24,
+          381,
+          233
+        ],
+        "hdFile": "mask-bell-hd.webp",
+        "hdBbox": [
+          192,
+          24.5,
+          378.5,
+          232.5
+        ],
+        "pivot": {
+          "x": 384,
+          "y": 225
+        },
+        "motion": "wing",
+        "phase": 0,
+        "motionAmplitude": 0,
+        "motionRate": 0.75,
+        "layer": "front"
+      }
+    ],
+    "files": [
+      "original.webp",
+      "original-hd.webp",
+      "fixed.webp",
+      "fixed-hd.webp",
+      "shade.webp",
+      "shade-hd.webp",
+      "thumb.webp",
+      "mask-tentacles.webp",
+      "mask-tentacles-hd.webp",
+      "mask-body.webp",
+      "mask-body-hd.webp",
+      "mask-bell.webp",
+      "mask-bell-hd.webp"
     ]
   }
 } as const
@@ -1000,5 +1265,45 @@ export const GENERATED_ANIMAL_FILES = [
   "animals/crab/mask-legRight1.webp",
   "animals/crab/mask-legRight2.webp",
   "animals/crab/mask-legRight3.webp",
-  "animals/crab/mask-body.webp"
+  "animals/crab/mask-body.webp",
+  "animals/shark/original.webp",
+  "animals/shark/original-hd.webp",
+  "animals/shark/fixed.webp",
+  "animals/shark/fixed-hd.webp",
+  "animals/shark/shade.webp",
+  "animals/shark/shade-hd.webp",
+  "animals/shark/thumb.webp",
+  "animals/shark/mask-tail.webp",
+  "animals/shark/mask-tail-hd.webp",
+  "animals/shark/mask-body.webp",
+  "animals/shark/mask-body-hd.webp",
+  "animals/whale/original.webp",
+  "animals/whale/original-hd.webp",
+  "animals/whale/fixed.webp",
+  "animals/whale/fixed-hd.webp",
+  "animals/whale/shade.webp",
+  "animals/whale/shade-hd.webp",
+  "animals/whale/thumb.webp",
+  "animals/octopus/original.webp",
+  "animals/octopus/original-hd.webp",
+  "animals/octopus/fixed.webp",
+  "animals/octopus/fixed-hd.webp",
+  "animals/octopus/shade.webp",
+  "animals/octopus/shade-hd.webp",
+  "animals/octopus/thumb.webp",
+  "animals/octopus/mask-body.webp",
+  "animals/octopus/mask-body-hd.webp",
+  "animals/jellyfish/original.webp",
+  "animals/jellyfish/original-hd.webp",
+  "animals/jellyfish/fixed.webp",
+  "animals/jellyfish/fixed-hd.webp",
+  "animals/jellyfish/shade.webp",
+  "animals/jellyfish/shade-hd.webp",
+  "animals/jellyfish/thumb.webp",
+  "animals/jellyfish/mask-tentacles.webp",
+  "animals/jellyfish/mask-tentacles-hd.webp",
+  "animals/jellyfish/mask-body.webp",
+  "animals/jellyfish/mask-body-hd.webp",
+  "animals/jellyfish/mask-bell.webp",
+  "animals/jellyfish/mask-bell-hd.webp"
 ] as const

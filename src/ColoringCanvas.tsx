@@ -64,7 +64,7 @@ export async function createReleaseParts(
   paintContext.scale(derived.width / WIDTH, derived.height / HEIGHT)
   drawStrokes(paintContext, items)
   try {
-    const parts = await splitAnimal(composeDerived(derived, paint, undefined, species), derived)
+    const parts = await splitAnimal(composeDerived(derived, paint, undefined, species), derived, species.id)
     if (species.id === 'trex') {
       const roar = await loadRoarLayers(species)
       const roarDerived = { ...derived, ...roar }
